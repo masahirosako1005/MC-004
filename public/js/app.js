@@ -64,7 +64,7 @@ const ALIASES = { seasonal: 'events', routes: 'home' };
 
 // ヘッダー中央に出す画面名
 const PAGE_NAMES = {
-  home: 'ホーム', spots: 'スポット', events: 'スポット', spot: 'スポット', checkin: '来訪の記録', rewards: '特典', passport: 'パスポート',
+  home: 'ホーム', spots: 'スポット', events: 'イベント', spot: 'スポット', checkin: '来訪の記録', rewards: '特典', passport: 'パスポート',
   demo: 'デモ用の日付', notices: 'お知らせ', calendar: '旅カレンダー', review: '年間ふりかえり', business: '事業者画面',
 };
 
@@ -96,7 +96,7 @@ async function route() {
   if (ALIASES[name]) { location.hash = `#/${ALIASES[name]}`; return; }
   const fn = VIEWS[name];
   if (!fn) { location.hash = '#/home'; return; }
-  setChrome(true, { spot: 'spots', events: 'spots', calendar: 'passport', review: 'passport', notices: 'home' }[name] || name, name);
+  setChrome(true, { spot: 'events', spots: 'events', calendar: 'passport', review: 'passport', notices: 'home' }[name] || name, name);
   return show(() => fn(arg));
 }
 
