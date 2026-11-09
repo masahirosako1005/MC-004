@@ -40,6 +40,18 @@ function serveStatic(publicDir, pathname, res) {
   });
 }
 
+/** イベントの写真（設計書 17.4）：決まった形のファイル名だけを、アップロード用フォルダから配信する */
+const UPLOAD_TYPES = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+function serveUpload(uploadDir, pathname, res) {
+  const m = /^\/uploads\/(item-\d+-[0-9a-f]{12}\.(jpg|png|webp))$/.exec(pathname);
+  if (!m || !uploadDir) return notFound(res);
+  fs.readFile(path.join(uploadDir, m[1]), (err, data) => {
+    if (err) return notFound(res);
+    res.writeHead(200, { 'Content-Type': UPLOAD_TYPES[m[2]], 'Cache-Control': 'public, max-age=3600', ...SECURITY_HEADERS });
+    res.end(data);
+  });
+}
+
 function notFound(res) {
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS });
   res.end('Not Found');
@@ -63,6 +75,7 @@ function createHandler(ctx) {
     }
     if (!url.pathname.startsWith('/api/')) {
       if (req.method !== 'GET' && req.method !== 'HEAD') return notFound(res);
+      if (url.pathname.startsWith('/uploads/')) return serveUpload(ctx.uploadDir, url.pathname, res);
       return serveStatic(ctx.publicDir, url.pathname, res);
     }
     try {
@@ -73,7 +86,7 @@ function createHandler(ctx) {
       const token = parseCookies(req.headers.cookie)[auth.COOKIE];
       const user = auth.userFromToken(ctx.db, token);
       if (route.needAuth && !user) throw new HttpError(401, 'ログインしてください');
-      const body = isWrite ? await readJson(req) : {};
+      const body = isWrite ? await readJson(req, route.bodyLimit) : {};
       const out = await route.handler(ctx, { user, token, params, body, query: url.searchParams });
       sendJson(res, out.status || 200, out.body, out.headers);
     } catch (e) {

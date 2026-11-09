@@ -4,6 +4,7 @@ const { HttpError } = require('../http-util');
 const { tx, nowIso } = require('../db');
 const { yearMonth } = require('./dates');
 const { stampStage, appRank } = require('./levels');
+const { inEventWindow } = require('./eventStatus');
 
 function visitCount(db, userId, spotId) {
   return db.prepare('SELECT COUNT(*) AS c FROM visits WHERE user_id = ? AND spot_id = ?').get(userId, spotId).c;
@@ -59,6 +60,22 @@ function checkin(db, levels, { userId, code, lat, lng, method, date }) {
       // year_month には来訪の年月を入れる（ダッシュボードの期間判定に使う）
       const r = insReward.run(userId, 'stamp', spot.id, null, stage, ym, title, spot.revisit_coupon, now);
       rewards.push({ id: Number(r.lastInsertRowid), kind: 'stamp', title, coupon: spot.revisit_coupon, stage });
+    }
+
+    // イベント限定の特典（設計書 17.3）：対象期間の来訪で、同じイベント・同じ年月につき 1 回
+    const evItems = db.prepare(
+      `SELECT id, title, month, start_date, end_date, event_coupon FROM seasonal_items
+       WHERE spot_id = ? AND event_coupon IS NOT NULL AND event_coupon <> ''`,
+    ).all(spot.id);
+    const hasEvent = db.prepare("SELECT 1 AS x FROM rewards WHERE user_id = ? AND kind = 'event' AND item_id = ? AND year_month = ?");
+    for (const it of evItems) {
+      if (!inEventWindow(it, date) || hasEvent.get(userId, it.id, ym)) continue;
+      const title = `「${it.title}」来訪記念`;
+      const r = db.prepare(
+        `INSERT INTO rewards(user_id, kind, spot_id, route_id, stage, year_month, title, coupon, created_at, item_id)
+         VALUES (?, 'event', ?, NULL, NULL, ?, ?, ?, ?, ?)`,
+      ).run(userId, spot.id, ym, title, it.event_coupon, now, it.id);
+      rewards.push({ id: Number(r.lastInsertRowid), kind: 'event', title, coupon: it.event_coupon });
     }
 
     // 回遊判定（同じ月の中で全スポット訪問、1 ルート月 1 回まで）

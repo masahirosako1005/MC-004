@@ -390,3 +390,42 @@ rewards(                                -- 称号・特典
 - ダッシュボードの先頭に「気づきと次の一手」。続けて 見込み／誘致／来訪／来訪者／回遊・連携／特典 の順に並べ、上部の目次から移動できる。
 - 行動のボタンは「発信」タブを開き、月やイベントを選んだ状態にする。
 - 発信タブに「保存した人へのお知らせ」の送信欄と送信履歴を追加する。
+
+## 17. 発信機能のブラッシュアップ（要件 1.4：F-16）
+
+### 17.1 データ
+- `seasonal_items` に列を追加：`start_date`, `end_date`（YYYY-MM-DD）、`start_time`, `end_time`（HH:MM）、`category`、`event_coupon`、`image`（保存したファイル名）、`partner_spot_id`、`partner_status`（pending／approved／declined）、`updated_at`。
+- `rewards`：`kind` に `event` を追加し、`item_id` 列を追加（既存の表は起動時に作り直して移行）。
+- `biz_notices`：`seasonal_item_id` を任意にし、`target`（savers／dormant／near）と `send_at`（送信日時）を追加（同じく移行）。
+- `biz_notice_recipients(notice_id, user_id)`：常連・段階アップ向けのお知らせは、送信を登録した時点の対象者を記録する。保存した人向けは、表示する時点で保存中の人に届く。
+
+### 17.2 状態の判定（`src/logic/eventStatus.js`）
+- 開催日時あり：基準日が開始〜終了（終了なしは開始日のみ）なら「開催中」、開始前なら「あと○日で開始」、それ以外は「季節外」。
+- 開催日時なし：基準日の月がイベントの月なら「開催中（今月）」、来月以降 3 か月以内なら「近日」、それ以外は「季節外」。
+- 基準日：利用者側は実効日付（デモ用日付）、事業者側は実際の今日。
+
+### 17.3 イベント限定の特典
+- 来訪記録の処理（6.1）で、そのスポットの季節のイベントのうち、来訪日がイベントの月（開催日時があればその期間）に当たり、`event_coupon` があるものについて、同じ人・同じイベント・同じ年月で未獲得なら `rewards(kind='event')` を追加する。
+
+### 17.4 写真
+- `POST /api/biz/:id/items/:itemId/image`（本文 `{ data: "data:image/...;base64,..." }`、この API だけ本文の上限 1.6MB）。画面側で長辺 1200px の JPEG に縮小してから送る。
+- サーバーでファイル先頭の数バイトで JPEG／PNG／WebP を判定し、1MB 以下のみ `data/uploads/item-<id>-<乱数>.<拡張子>` に保存。古い写真は削除。
+- `/uploads/<ファイル名>` で配信（ファイル名を正規表現で検証し、フォルダの外は読まない）。イベント削除時に写真も削除。
+
+### 17.5 API（追加・変更）
+| メソッド | パス | 内容 |
+|---|---|---|
+| PUT | /api/biz/:id/items/:itemId | イベントの編集 |
+| POST／DELETE | /api/biz/:id/items/:itemId/image | 写真の登録／削除 |
+| GET | /api/biz/:id/advice?month=M | 入力しながらのアドバイス |
+| GET | /api/biz/:id/notice-targets?itemId= | お知らせの対象ごとの人数 |
+| POST | /api/biz/:id/notices | `target`・`itemId`（保存した人向けは必須）・`message`・`schedule`（now／premonth／at）・`sendAt` |
+| DELETE | /api/biz/:id/notices/:noticeId | 予約中のお知らせの取り消し |
+| GET | /api/biz/:id/partner-spots | 連携先に選べる他の事業者のスポット |
+| GET | /api/biz/:id/partner-requests | 自店のスポットを連携先に指定したイベント |
+| POST | /api/biz/:id/partner-requests/:itemId | 連携の承認・辞退（`{ approve: true/false }`） |
+
+### 17.6 画面
+- 発信タブ：発信フォーム（新規／編集を兼ねる）、アドバイス、チェックリスト、プレビュー、写真、特典、連携先、カテゴリ、開催日時。一覧は状態・月で絞り込み、各イベントに 編集／複製／お知らせ／削除。連携の依頼（承認・辞退）と、承認した連携イベントの一覧。
+- お知らせ：対象（保存した人／しばらく来ていない常連／あと 1 回の人）と送るタイミング（今すぐ／開催の前月 1 日／日時指定）を選ぶ。予約中は取り消しボタン。
+- 利用者側：イベントのカードに写真・カテゴリ・開催日時・状態・連携先・イベント特典を表示し、カテゴリで絞り込める。特典タブに「イベント特典」を表示する。

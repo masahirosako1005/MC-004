@@ -2,6 +2,7 @@
 import { h, api, ApiError, toast, openModal, closeModal, store, STAMP_ICONS, season, fmtDate, emptyNote } from './util.js';
 import { startScanner, stopScanner, parseQr, getLocation } from './qr.js';
 import { renderBusiness } from './business.js';
+import { eventCard, CATEGORY_ICONS } from './eventCard.js';
 
 const view = document.getElementById('view');
 let me = null; // /api/me の結果
@@ -276,7 +277,9 @@ function routeSection(data) {
 async function renderEvents() {
   await refreshMe();
   let month = currentMonth();
+  let category = '';
   const chips = h('div', { class: 'month-chips', role: 'tablist', 'aria-label': '月を選ぶ' });
+  const cats = h('div', { class: 'month-chips cat-chips', role: 'tablist', 'aria-label': 'カテゴリで絞り込む' });
   const list = h('div', {});
 
   async function load() {
@@ -285,13 +288,18 @@ async function renderEvents() {
       class: `chip ${m === month ? 'active' : ''} ${m === currentMonth() ? 'now' : ''}`,
       onclick: () => { month = m; load(); },
     }, `${m}月`)));
-    const data = await api('GET', `/api/seasonal?month=${month}`);
+    const q = `month=${month}${category ? `&category=${encodeURIComponent(category)}` : ''}`;
+    const data = await api('GET', `/api/seasonal?${q}`);
+    cats.replaceChildren(...['', ...data.categories].map((c) => h('button', {
+      type: 'button', role: 'tab', 'aria-selected': String(c === category), class: `chip chip-small ${c === category ? 'active' : ''}`,
+      onclick: () => { category = c; load(); },
+    }, c ? `${CATEGORY_ICONS[c] || ''} ${c}` : 'すべて')));
     const s = season(month);
     list.replaceChildren(
-      h('div', { class: `season-strip season-${s.key}` }, `${s.icon} ${month}月の季節のイベント${month === currentMonth() ? '（今月）' : ''}`),
-      data.items.length ? h('div', { class: 'cards' }, data.items.map(itemCard)) : emptyNote('この月の季節のイベントはまだありません'));
+      h('div', { class: `season-strip season-${s.key}` }, `${s.icon} ${month}月の季節のイベント${month === currentMonth() ? '（今月）' : ''}${category ? `・${category}` : ''}`),
+      data.items.length ? h('div', { class: 'cards' }, data.items.map(itemCard)) : emptyNote(category ? 'このカテゴリのイベントはありません' : 'この月の季節のイベントはまだありません'));
   }
-  view.replaceChildren(h('h1', { class: 'page-title' }, 'イベント'), h('p', { class: 'muted small' }, '気になる季節のイベントは「次やりたい」に保存しておきましょう。その月になったらお知らせします。'), chips, list);
+  view.replaceChildren(h('h1', { class: 'page-title' }, 'イベント'), h('p', { class: 'muted small' }, '気になる季節のイベントは「次やりたい」に保存しておきましょう。その月になったらお知らせします。'), chips, cats, list);
   await load();
 }
 
@@ -315,16 +323,7 @@ function wishButton(item) {
 }
 
 function itemCard(i) {
-  return h('article', { class: 'card item-card' },
-    h('div', { class: 'item-head' },
-      i.isLimited ? h('span', { class: 'badge badge-limited' }, '季節限定') : null,
-      h('span', { class: 'badge' }, `${i.month}月`)),
-    h('h3', {}, i.title),
-    i.description ? h('p', {}, i.description) : null,
-    h('div', { class: 'item-foot' },
-      h('a', { href: `#/spot/${i.spotId}`, class: 'small' }, `📍 ${i.spotName}`),
-      wishButton(i)),
-    i.businessName ? h('div', { class: 'small muted' }, `発信：${i.businessName}`) : null);
+  return eventCard(i, { footer: wishButton(i) });
 }
 
 // ---------------- スポット詳細 ----------------
@@ -361,11 +360,9 @@ async function renderSpot(id) {
         s.lastVisit ? h('div', { class: 'small muted' }, `前回の来訪：${fmtDate(s.lastVisit)}`) : null)),
     h('section', { class: 'card' },
       h('h2', {}, 'このスポットの季節のイベント'),
-      s.items.length ? h('ul', { class: 'list' }, s.items.map((i) => h('li', { class: i.month === currentMonth() ? 'now' : '' },
-        h('div', { class: 'item-head' }, h('span', { class: 'badge' }, `${i.month}月`), i.isLimited ? h('span', { class: 'badge badge-limited' }, '季節限定') : null),
-        h('strong', {}, i.title),
-        i.description ? h('div', { class: 'small muted' }, i.description) : null,
-        wishButton({ ...i, wished: wishedItemIds.has(i.id) })))) : emptyNote('まだ登録されていません')),
+      s.items.length ? h('div', { class: 'cards' }, s.items.map((i) => eventCard(i, {
+        showSpot: i.spotId !== s.id, footer: wishButton({ ...i, wished: wishedItemIds.has(i.id) }),
+      }))) : emptyNote('まだ登録されていません')),
     h('section', { class: 'card' },
       h('h2', {}, '自分だけの「次はこれをしたい」'),
       freeForm));
@@ -479,7 +476,7 @@ function celebrate(r) {
 
 function couponTicket(w, extra) {
   return h('div', { class: `ticket ${w.used ? 'used' : ''}` },
-    h('div', { class: 'ticket-kind' }, w.kind === 'route' ? '回遊ボーナス' : '再訪ボーナス'),
+    h('div', { class: 'ticket-kind' }, { route: '回遊ボーナス', event: 'イベント特典', stamp: '再訪ボーナス' }[w.kind] || '特典'),
     h('div', { class: 'ticket-title' }, `称号：${w.title}`),
     h('div', { class: 'ticket-coupon' }, `🎁 ${w.coupon}`),
     extra || null);

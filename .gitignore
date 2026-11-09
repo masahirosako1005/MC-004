@@ -3,3 +3,5 @@ data/*.db
 data/*.db-*
 Password.txt.txt
 data/check.db*
+data/uploads/
+data/*-uploads/

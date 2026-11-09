@@ -246,7 +246,7 @@ function cardsFor(r, inPeriod, items) {
       score: 60, level: 'chance', icon: '🌸',
       title: `あと 1 回で「${upper.map((n) => n.name).join('・')}」に上がる人が ${upperTotal} 人`,
       body: `とくに「${top.name}」まであと 1 回の人が ${top.people} 人います。次の来訪で特典がもらえることを伝える企画が効果的です。`,
-      action: { type: 'post', label: 'イベントを発信する' },
+      action: { type: 'notice', target: 'near', label: 'この人たちにお知らせする' },
     });
   }
   // しばらく来ていない常連
@@ -255,7 +255,7 @@ function cardsFor(r, inPeriod, items) {
       score: 55, level: 'warn', icon: '🕰️',
       title: `しばらく来ていない常連が ${r.dormant.people} 人`,
       body: `2 回以上来てくれたのに、${r.dormant.days} 日以上来ていない人です。「おかえりなさい」企画で、再訪のきっかけをつくりましょう。`,
-      action: { type: 'post', label: 'イベントを発信する' },
+      action: { type: 'notice', target: 'dormant', label: 'この人たちにお知らせする' },
     });
   }
   // 連携先の候補
@@ -277,4 +277,25 @@ function cardsFor(r, inPeriod, items) {
   return cards.sort((a, b) => b.score - a.score).slice(0, 6).map(({ score, ...c }) => c);
 }
 
-module.exports = { insights, DORMANT_DAYS };
+/** しばらく来ていない常連（通算 2 回以上・最後の来訪が 180 日以上前）の利用者 ID */
+function dormantUserIds(db, ids, today) {
+  return db.prepare(
+    `SELECT user_id FROM (SELECT user_id, COUNT(*) AS n, MAX(visit_date) AS last FROM visits
+       WHERE spot_id IN (${inList(ids)}) GROUP BY user_id) WHERE n >= 2 AND last < ?`,
+  ).all(...ids, daysBefore(today, DORMANT_DAYS)).map((r) => r.user_id);
+}
+
+/** あと 1 回で次の段階に上がる利用者 ID（どれか 1 つのスポットで該当すれば対象） */
+function nearUserIds(db, levels, ids) {
+  const out = new Set();
+  const rows = db.prepare(
+    `SELECT user_id, COUNT(*) AS c FROM visits WHERE spot_id IN (${inList(ids)}) GROUP BY user_id, spot_id`,
+  ).all(...ids);
+  for (const r of rows) {
+    const next = levels.stampStages[stampStage(r.c, levels)];
+    if (next && next.visits - r.c === 1 && r.c >= 2) out.add(r.user_id); // 初回→2 回目は対象外（設計書 16.2 と同じ）
+  }
+  return [...out];
+}
+
+module.exports = { insights, dormantUserIds, nearUserIds, DORMANT_DAYS };

@@ -7,8 +7,9 @@ const { nowIso } = require('./db');
 const { effectiveDate, isValidDate, yearMonth, monthOf } = require('./logic/dates');
 const { stampStage, appRank } = require('./logic/levels');
 const { checkin, routeProgress, completionCount } = require('./logic/progress');
-const { resolvePeriod, dashboard, itemStats } = require('./logic/analytics');
-const { insights } = require('./logic/insights');
+const { BIZ_ROUTES } = require('./bizApi');
+const { ITEM_COLS, itemJson } = require('./itemView');
+const { CATEGORIES } = require('./logic/eventStatus');
 
 function meInfo(ctx, user) {
   const { db, levels, now } = ctx;
@@ -88,18 +89,21 @@ const handlers = {
   async seasonal(ctx, { user, query }) {
     const date = effectiveDate(user, ctx.now());
     const month = query.get('month') ? v.month(query.get('month')) : monthOf(date);
+    const category = query.get('category') || '';
+    if (category && !CATEGORIES.includes(category)) throw v.bad('カテゴリが正しくありません');
     const items = ctx.db.prepare(
-      `SELECT i.id, i.month, i.title, i.description, i.is_limited, s.id AS spot_id, s.name AS spot_name, b.name AS business_name,
+      `SELECT ${ITEM_COLS}, s.name AS spot_name, b.name AS business_name,
          EXISTS(SELECT 1 FROM wishes w WHERE w.user_id = ? AND w.seasonal_item_id = i.id AND w.done_at IS NULL) AS wished
        FROM seasonal_items i JOIN spots s ON s.id = i.spot_id LEFT JOIN businesses b ON b.id = s.business_id
-       WHERE i.month = ? ORDER BY i.is_limited DESC, i.id`,
-    ).all(user.id, month);
+       WHERE i.month = ? AND (? = '' OR i.category = ?) ORDER BY i.is_limited DESC, i.start_date IS NULL, i.start_date, i.id`,
+    ).all(user.id, month, category, category);
     return {
       body: {
         month,
+        categories: CATEGORIES,
         items: items.map((r) => ({
-          id: r.id, month: r.month, title: r.title, description: r.description, isLimited: r.is_limited === 1,
-          spotId: r.spot_id, spotName: r.spot_name, businessName: r.business_name, wished: r.wished === 1,
+          ...itemJson(ctx.db, r, date),
+          spotName: r.spot_name, businessName: r.business_name, wished: r.wished === 1,
         })),
       },
     };
@@ -125,13 +129,18 @@ const handlers = {
     ).get(id);
     if (!s) throw new HttpError(404, 'スポットが見つかりません');
     const st = spotStageMap(ctx.db, user.id, ctx.levels).get(id) || { visits: 0, stage: 0 };
-    const items = ctx.db.prepare('SELECT id, month, title, description, is_limited FROM seasonal_items WHERE spot_id = ? ORDER BY month, id').all(id);
+    // 自分のスポットのイベントと、承認済みの連携先として参加しているイベント
+    const items = ctx.db.prepare(
+      `SELECT ${ITEM_COLS} FROM seasonal_items i
+       WHERE i.spot_id = ? OR (i.partner_spot_id = ? AND i.partner_status = 'approved') ORDER BY i.month, i.id`,
+    ).all(id, id);
     const lastVisit = ctx.db.prepare('SELECT MAX(visit_date) AS d FROM visits WHERE user_id = ? AND spot_id = ?').get(user.id, id).d;
+    const date = effectiveDate(user, ctx.now());
     return {
       body: {
         id: s.id, name: s.name, description: s.description, businessName: s.business_name,
         visits: st.visits, stage: st.stage, lastVisit,
-        items: items.map((i) => ({ id: i.id, month: i.month, title: i.title, description: i.description, isLimited: i.is_limited === 1 })),
+        items: items.map((i) => itemJson(ctx.db, i, date)),
       },
     };
   },
@@ -244,114 +253,32 @@ const handlers = {
     return { body: { ok: true } };
   },
 
-  // ---------- 事業者（認証なしのデモ機能） ----------
-  async bizList(ctx) {
-    return { body: ctx.db.prepare('SELECT id, name FROM businesses ORDER BY id').all() };
-  },
-
-  async bizItems(ctx, { params }) {
-    const bid = bizId(ctx, params.id);
-    const rows = ctx.db.prepare(
-      `SELECT i.id, i.month, i.title, i.description, i.is_limited, s.name AS spot_name FROM seasonal_items i
-       JOIN spots s ON s.id = i.spot_id WHERE s.business_id = ? ORDER BY i.month, i.id`,
-    ).all(bid);
-    const stats = itemStats(ctx.db, rows.map((r) => r.id), null);
-    return {
-      body: rows.map((r) => ({
-        id: r.id, month: r.month, title: r.title, description: r.description, isLimited: r.is_limited === 1, spotName: r.spot_name,
-        ...(stats.get(r.id) || { saves: 0, done: 0, visits: 0, attracted: 0 }),
-      })),
-    };
-  },
-
-  async bizDashboard(ctx, { params, query }) {
-    const bid = bizId(ctx, params.id);
-    const period = resolvePeriod(query.get('from') || '', query.get('to') || '', ctx.now());
-    return { body: { ...dashboard(ctx.db, ctx.levels, bid, period), insights: insights(ctx.db, ctx.levels, bid, period, ctx.now()) } };
-  },
-
-  // ---------- 保存した人へのお知らせ（F-15） ----------
-  async bizAddNotice(ctx, { params, body }) {
-    const bid = bizId(ctx, params.id);
-    const itemId = v.id(body.itemId, 'イベント');
-    const message = v.str(body.message, { min: 1, max: 100, label: 'お知らせ' });
-    const item = ctx.db.prepare(
-      'SELECT i.id FROM seasonal_items i JOIN spots s ON s.id = i.spot_id WHERE i.id = ? AND s.business_id = ?',
-    ).get(itemId, bid);
-    if (!item) throw v.bad('この事業者のイベントを選んでください');
-    ctx.db.prepare('INSERT INTO biz_notices(business_id, seasonal_item_id, message, created_at) VALUES (?, ?, ?, ?)')
-      .run(bid, itemId, message, nowIso());
-    const { c } = ctx.db.prepare('SELECT COUNT(DISTINCT user_id) AS c FROM wishes WHERE seasonal_item_id = ? AND done_at IS NULL').get(itemId);
-    return { status: 201, body: { recipients: c } };
-  },
-
-  async bizNotices(ctx, { params }) {
-    const bid = bizId(ctx, params.id);
-    const rows = ctx.db.prepare(
-      `SELECT n.id, n.message, n.created_at, i.title, i.month,
-         (SELECT COUNT(DISTINCT w.user_id) FROM wishes w WHERE w.seasonal_item_id = n.seasonal_item_id AND w.done_at IS NULL) AS recipients
-       FROM biz_notices n JOIN seasonal_items i ON i.id = n.seasonal_item_id
-       WHERE n.business_id = ? ORDER BY n.id DESC LIMIT 20`,
-    ).all(bid);
-    return { body: rows.map((r) => ({ id: r.id, message: r.message, createdAt: r.created_at, title: r.title, month: r.month, recipients: r.recipients })) };
-  },
-
-  async myNotices(ctx, { user }) {
-    const since = new Date(ctx.now().getTime() - 90 * 864e5).toISOString();
-    const rows = ctx.db.prepare(
-      `SELECT n.id, n.message, n.created_at, i.title, i.month, s.id AS spot_id, s.name AS spot_name, b.name AS business_name
-       FROM biz_notices n JOIN seasonal_items i ON i.id = n.seasonal_item_id JOIN spots s ON s.id = i.spot_id
-       JOIN businesses b ON b.id = n.business_id
-       WHERE n.created_at >= ? AND EXISTS(SELECT 1 FROM wishes w WHERE w.user_id = ? AND w.seasonal_item_id = n.seasonal_item_id AND w.done_at IS NULL)
-       ORDER BY n.id DESC LIMIT 5`,
-    ).all(since, user.id);
-    return {
-      body: rows.map((r) => ({
-        id: r.id, message: r.message, createdAt: r.created_at, title: r.title, month: r.month,
-        spotId: r.spot_id, spotName: r.spot_name, businessName: r.business_name,
-      })),
-    };
-  },
-
-  async bizAddItem(ctx, { params, body }) {
-    const bid = bizId(ctx, params.id);
-    const spotId = v.id(body.spotId, 'スポット');
-    const month = v.month(body.month);
-    const title = v.str(body.title, { min: 1, max: 50, label: 'タイトル' });
-    const description = v.str(body.description, { max: 300, label: '説明' });
-    const spot = ctx.db.prepare('SELECT 1 AS x FROM spots WHERE id = ? AND business_id = ?').get(spotId, bid);
-    if (!spot) throw v.bad('この事業者のスポットを選んでください');
-    const r = ctx.db.prepare('INSERT INTO seasonal_items(spot_id, month, title, description, is_limited, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(spotId, month, title, description || null, body.isLimited === true ? 1 : 0, nowIso());
-    return { status: 201, body: { id: Number(r.lastInsertRowid) } };
-  },
-
-  async bizDeleteItem(ctx, { params }) {
-    const bid = bizId(ctx, params.id);
-    const itemId = v.id(params.itemId);
-    const r = ctx.db.prepare(
-      'DELETE FROM seasonal_items WHERE id = ? AND spot_id IN (SELECT id FROM spots WHERE business_id = ?)',
-    ).run(itemId, bid);
-    if (r.changes === 0) throw new HttpError(404, '見つかりません');
-    return { body: { ok: true } };
-  },
-
-  async bizSpots(ctx, { params }) {
-    const bid = bizId(ctx, params.id);
-    return { body: ctx.db.prepare('SELECT id, name, code FROM spots WHERE business_id = ? ORDER BY id').all(bid) };
-  },
-
   async allSpotCodes(ctx) {
     // デモ用チェックインボタン用：スポット名とコード
     return { body: ctx.db.prepare('SELECT id, name, code FROM spots ORDER BY id').all() };
   },
-};
 
-function bizId(ctx, raw) {
-  const id = v.id(raw);
-  if (!ctx.db.prepare('SELECT 1 AS x FROM businesses WHERE id = ?').get(id)) throw new HttpError(404, '事業者が見つかりません');
-  return id;
-}
+  // ---------- お店からのお知らせ（利用者側。F-15・F-16-11・12） ----------
+  async myNotices(ctx, { user }) {
+    const now = ctx.now().toISOString();
+    const since = new Date(ctx.now().getTime() - 90 * 864e5).toISOString();
+    const rows = ctx.db.prepare(
+      `SELECT n.id, n.target, n.message, n.send_at, i.title, i.month, s.id AS spot_id, b.name AS business_name
+       FROM biz_notices n JOIN businesses b ON b.id = n.business_id
+       LEFT JOIN seasonal_items i ON i.id = n.seasonal_item_id LEFT JOIN spots s ON s.id = i.spot_id
+       WHERE n.send_at <= ? AND n.send_at >= ? AND (
+         (n.target = 'savers' AND EXISTS(SELECT 1 FROM wishes w WHERE w.user_id = ? AND w.seasonal_item_id = n.seasonal_item_id AND w.done_at IS NULL))
+         OR (n.target <> 'savers' AND EXISTS(SELECT 1 FROM biz_notice_recipients r WHERE r.notice_id = n.id AND r.user_id = ?)))
+       ORDER BY n.send_at DESC, n.id DESC LIMIT 5`,
+    ).all(now, since, user.id, user.id);
+    return {
+      body: rows.map((r) => ({
+        id: r.id, message: r.message, createdAt: r.send_at, title: r.title, month: r.month,
+        spotId: r.spot_id, businessName: r.business_name,
+      })),
+    };
+  },
+};
 
 // [メソッド, パス, 処理, 認証が必要か]
 const ROUTES = [
@@ -372,20 +299,14 @@ const ROUTES = [
   ['GET', '/api/checkin/demo-spots', 'allSpotCodes', true],
   ['GET', '/api/passport', 'passport', true],
   ['POST', '/api/rewards/:id/use', 'useReward', true],
-  ['GET', '/api/biz/businesses', 'bizList', false],
-  ['GET', '/api/biz/:id/items', 'bizItems', false],
-  ['POST', '/api/biz/:id/items', 'bizAddItem', false],
-  ['DELETE', '/api/biz/:id/items/:itemId', 'bizDeleteItem', false],
-  ['GET', '/api/biz/:id/spots', 'bizSpots', false],
-  ['GET', '/api/biz/:id/dashboard', 'bizDashboard', false],
-  ['GET', '/api/biz/:id/notices', 'bizNotices', false],
-  ['POST', '/api/biz/:id/notices', 'bizAddNotice', false],
   ['GET', '/api/notices', 'myNotices', true],
-].map(([method, pattern, name, needAuth]) => {
-  const keys = [];
-  const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '$');
-  return { method, re, keys, handler: handlers[name], needAuth };
-});
+].map(([method, pattern, name, needAuth]) => [method, pattern, handlers[name], needAuth])
+  .concat(BIZ_ROUTES)
+  .map(([method, pattern, handler, needAuth, bodyLimit]) => {
+    const keys = [];
+    const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '$');
+    return { method, re, keys, handler, needAuth, bodyLimit };
+  });
 
 function matchRoute(method, pathname) {
   let pathMatched = false;

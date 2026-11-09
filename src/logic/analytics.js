@@ -138,12 +138,12 @@ function dashboard(db, levels, bizId, period) {
 
   // イベント別（期間内の来訪で数える）
   const items = db.prepare(
-    `SELECT i.id, i.month, i.title, i.is_limited, s.name AS spot_name FROM seasonal_items i JOIN spots s ON s.id = i.spot_id
+    `SELECT i.id, i.month, i.title, i.is_limited, i.category, s.name AS spot_name FROM seasonal_items i JOIN spots s ON s.id = i.spot_id
      WHERE i.spot_id IN (${inList(ids)}) ORDER BY i.month, i.id`,
   ).all(...ids);
   const st = itemStats(db, items.map((i) => i.id), period);
   const events = items.map((i) => ({
-    id: i.id, month: i.month, title: i.title, isLimited: i.is_limited === 1, spotName: i.spot_name, ...st.get(i.id),
+    id: i.id, month: i.month, title: i.title, isLimited: i.is_limited === 1, category: i.category, spotName: i.spot_name, ...st.get(i.id),
   }));
 
   // 特典（自店スポットの再訪ボーナス。獲得した来訪の年月で期間判定。古い行は発行日時の年月）

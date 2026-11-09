@@ -15,6 +15,9 @@ const DB_FILE = process.env.DB_FILE ? path.resolve(process.env.DB_FILE) : path.j
 const SEED_FILE = path.join(ROOT, 'data', 'seed.json');
 const ACTIVITY_FILE = path.join(ROOT, 'data', 'sample-activity.json');
 const DEMO_ACTIVITY_FILE = path.join(ROOT, 'data', 'demo-activity.json');
+// イベントの写真の保存先：data/app.db なら data/uploads、別の DB（確認用など）なら <名前>-uploads
+const DB_BASE = path.basename(DB_FILE, path.extname(DB_FILE));
+const UPLOAD_DIR = path.join(path.dirname(DB_FILE), DB_BASE === 'app' ? 'uploads' : `${DB_BASE}-uploads`);
 const LEVELS_FILE = path.join(ROOT, 'config', 'levels.json');
 
 function main() {
@@ -22,6 +25,7 @@ function main() {
   if (resetOnly) {
     try {
       for (const f of [DB_FILE, DB_FILE + '-wal', DB_FILE + '-shm']) fs.rmSync(f, { force: true });
+      fs.rmSync(UPLOAD_DIR, { recursive: true, force: true });
     } catch (e) {
       if (e.code === 'EPERM' || e.code === 'EBUSY') {
         console.error('データベースを作り直せません：サーバーが起動中です。サーバーを Ctrl+C で止めてから実行してください。');
@@ -57,7 +61,9 @@ function main() {
     return;
   }
 
-  const handler = createHandler({ db, levels, publicDir: path.join(ROOT, 'public'), now: () => new Date() });
+  const handler = createHandler({
+    db, levels, publicDir: path.join(ROOT, 'public'), uploadDir: UPLOAD_DIR, now: () => new Date(),
+  });
   const server = http.createServer(handler);
   server.on('error', (e) => {
     if (e.code === 'EADDRINUSE') {

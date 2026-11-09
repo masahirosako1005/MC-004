@@ -44,9 +44,10 @@ CREATE TABLE IF NOT EXISTS route_completions(
   UNIQUE(user_id, route_id, year_month));
 CREATE TABLE IF NOT EXISTS rewards(
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL CHECK(kind IN ('stamp','route')),
+  kind TEXT NOT NULL CHECK(kind IN ('stamp','route','event')),
   spot_id INTEGER NULL, route_id INTEGER NULL, stage INTEGER NULL, year_month TEXT NULL,
-  title TEXT NOT NULL, coupon TEXT NOT NULL, used_at TEXT NULL, created_at TEXT NOT NULL);
+  title TEXT NOT NULL, coupon TEXT NOT NULL, used_at TEXT NULL, created_at TEXT NOT NULL,
+  item_id INTEGER NULL);
 CREATE INDEX IF NOT EXISTS idx_visits_user ON visits(user_id, visit_date);
 CREATE INDEX IF NOT EXISTS idx_rewards_user ON rewards(user_id);
 CREATE INDEX IF NOT EXISTS idx_wishes_user ON wishes(user_id);
@@ -78,11 +79,70 @@ function migrate(db) {
     CREATE INDEX IF NOT EXISTS idx_visits_spot ON visits(spot_id, visit_date);
     CREATE INDEX IF NOT EXISTS idx_visits_user_spot ON visits(user_id, spot_id, visit_date);
     CREATE INDEX IF NOT EXISTS idx_wishes_item ON wishes(seasonal_item_id, user_id);
-    CREATE TABLE IF NOT EXISTS biz_notices(
-      id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id),
-      seasonal_item_id INTEGER NOT NULL REFERENCES seasonal_items(id) ON DELETE CASCADE,
-      message TEXT NOT NULL, created_at TEXT NOT NULL);
   `);
+
+  // 季節のイベントに列を追加（設計書 17.1）
+  const itemCols = new Set(db.prepare('PRAGMA table_info(seasonal_items)').all().map((c) => c.name));
+  const itemAdd = [
+    ['start_date', 'TEXT NULL'], ['end_date', 'TEXT NULL'], ['start_time', 'TEXT NULL'], ['end_time', 'TEXT NULL'],
+    ['category', 'TEXT NULL'], ['event_coupon', 'TEXT NULL'], ['image', 'TEXT NULL'],
+    ['partner_spot_id', 'INTEGER NULL'], ['partner_status', 'TEXT NULL'], ['updated_at', 'TEXT NULL'],
+  ];
+  for (const [name, type] of itemAdd) {
+    if (!itemCols.has(name)) db.exec(`ALTER TABLE seasonal_items ADD COLUMN ${name} ${type}`);
+  }
+
+  // rewards：kind に 'event'、item_id を追加（CHECK は変えられないので表を作り直す）
+  const rewardsSql = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'rewards'").get().sql;
+  if (!rewardsSql.includes("'event'")) {
+    rebuild(db, 'rewards', `CREATE TABLE rewards(
+      id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK(kind IN ('stamp','route','event')),
+      spot_id INTEGER NULL, route_id INTEGER NULL, stage INTEGER NULL, year_month TEXT NULL,
+      title TEXT NOT NULL, coupon TEXT NOT NULL, used_at TEXT NULL, created_at TEXT NOT NULL,
+      item_id INTEGER NULL)`,
+    'id, user_id, kind, spot_id, route_id, stage, year_month, title, coupon, used_at, created_at');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_rewards_user ON rewards(user_id)');
+  }
+
+  // お知らせ：対象（target）と送信日時（send_at）を追加し、イベントを任意にする
+  const NOTICES = `CREATE TABLE biz_notices(
+      id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id),
+      seasonal_item_id INTEGER NULL REFERENCES seasonal_items(id) ON DELETE CASCADE,
+      target TEXT NOT NULL DEFAULT 'savers' CHECK(target IN ('savers','dormant','near')),
+      message TEXT NOT NULL, send_at TEXT NOT NULL, created_at TEXT NOT NULL)`;
+  const nRow = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'biz_notices'").get();
+  if (!nRow) db.exec(NOTICES);
+  else if (!nRow.sql.includes('send_at')) {
+    rebuild(db, 'biz_notices', NOTICES, 'id, business_id, seasonal_item_id, message, created_at', 'id, business_id, seasonal_item_id, message, created_at, created_at');
+  }
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS biz_notice_recipients(
+      notice_id INTEGER NOT NULL REFERENCES biz_notices(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      PRIMARY KEY(notice_id, user_id));
+    CREATE INDEX IF NOT EXISTS idx_notice_recipients_user ON biz_notice_recipients(user_id);
+    CREATE INDEX IF NOT EXISTS idx_rewards_item ON rewards(item_id, user_id);
+  `);
+}
+
+/**
+ * 表を新しい定義で作り直してデータを移す。
+ * @param cols 古い表から読む列 / @param selectCols 新しい表に入れる値（省略時は cols）
+ */
+function rebuild(db, table, createSql, cols, selectCols = cols) {
+  const insertCols = selectCols === cols ? cols : `${cols}, send_at`;
+  db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    tx(db, () => {
+      db.exec(`ALTER TABLE ${table} RENAME TO ${table}_old`);
+      db.exec(createSql);
+      db.exec(`INSERT INTO ${table}(${insertCols}) SELECT ${selectCols} FROM ${table}_old`);
+      db.exec(`DROP TABLE ${table}_old`);
+    });
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
+  }
 }
 
 /** 'YYYY-MM-DD HH:MM:SS'（日本時間）→ ISO 文字列（UTC） */

@@ -2,6 +2,7 @@
 import qrcode from '../vendor/qrcode.mjs';
 import { h, api, toast, store, emptyNote } from './util.js';
 import { QR_PREFIX } from './qr.js';
+import { renderPostTab } from './postTab.js';
 
 const TABS = [
   { key: 'post', label: '発信' },
@@ -117,101 +118,11 @@ export async function renderBusiness(view) {
     }
   }
 
-  // ======== 発信と実績・お知らせ ========
+  // ======== 発信（postTab.js） ========
   async function renderPost() {
-    const [spots, items, notices] = await Promise.all([
-      api('GET', `/api/biz/${bid}/spots`), api('GET', `/api/biz/${bid}/items`), api('GET', `/api/biz/${bid}/notices`),
-    ]);
     const pf = prefill;
     prefill = null;
-
-    // --- 発信フォーム ---
-    const spotSel = h('select', { required: true }, spots.map((s) => h('option', { value: s.id }, s.name)));
-    const monthSel = h('select', {}, Array.from({ length: 12 }, (_, i) => h('option', { value: i + 1, selected: pf && pf.month === i + 1 }, `${i + 1}月`)));
-    const title = h('input', { type: 'text', maxlength: 50, required: true, placeholder: '例：秋限定 栗のパフェ' });
-    const desc = h('textarea', { maxlength: 300, rows: 3, placeholder: 'イベントの説明（300文字まで）' });
-    const limited = h('input', { type: 'checkbox' });
-    const err = h('p', { class: 'form-error', role: 'alert' });
-    const form = h('form', { class: 'form', novalidate: true },
-      h('label', { class: 'field' }, 'スポット', spotSel),
-      h('label', { class: 'field' }, '月', monthSel),
-      h('label', { class: 'field' }, 'タイトル（50文字まで）', title),
-      h('label', { class: 'field' }, '説明', desc),
-      h('label', { class: 'check' }, limited, ' 季節限定として表示する'),
-      err,
-      h('button', { type: 'submit', class: 'btn btn-primary btn-block' }, '発信する'));
-    form.addEventListener('submit', async (ev) => {
-      ev.preventDefault();
-      err.textContent = '';
-      if (!title.value.trim()) { err.textContent = 'タイトルを入力してください'; return; }
-      try {
-        await api('POST', `/api/biz/${bid}/items`, {
-          spotId: Number(spotSel.value), month: Number(monthSel.value),
-          title: title.value, description: desc.value, isLimited: limited.checked,
-        });
-        toast('季節のイベントを発信しました', 'success');
-        load();
-      } catch (e) { err.textContent = e.message; }
-    });
-
-    // --- 保存した人へのお知らせ（F-15） ---
-    const nItem = h('select', { 'aria-label': 'お知らせするイベント' }, items.map((i) => h('option', { value: i.id, selected: pf && pf.noticeItemId === i.id }, `${i.month}月 ${i.title}（保存 ${i.saves}人）`)));
-    const nMsg = h('textarea', { maxlength: 100, rows: 2, placeholder: '例：今年は開催日を 1 週間延長します！ご来場お待ちしています' });
-    const nErr = h('p', { class: 'form-error', role: 'alert' });
-    const nForm = h('form', { class: 'form', novalidate: true },
-      h('label', { class: 'field' }, 'イベント', nItem),
-      h('label', { class: 'field' }, 'お知らせ（100文字まで）', nMsg),
-      nErr,
-      h('button', { type: 'submit', class: 'btn btn-accent btn-block' }, '保存した人にお知らせする'));
-    nForm.addEventListener('submit', async (ev) => {
-      ev.preventDefault();
-      nErr.textContent = '';
-      if (!nMsg.value.trim()) { nErr.textContent = 'お知らせの内容を入力してください'; return; }
-      try {
-        const r = await api('POST', `/api/biz/${bid}/notices`, { itemId: Number(nItem.value), message: nMsg.value });
-        toast(`お知らせを送りました（${r.recipients}人に届きます）`, 'success');
-        load();
-      } catch (e) { nErr.textContent = e.message; }
-    });
-    const noticeList = notices.length ? h('ul', { class: 'list compact' }, notices.map((n) => h('li', {},
-      h('div', { class: 'item-head' }, h('span', { class: 'badge' }, `${n.month}月`), h('span', { class: 'small muted' }, new Date(n.createdAt).toLocaleDateString('ja-JP'))),
-      h('strong', {}, n.title), h('div', {}, n.message),
-      h('div', { class: 'small muted' }, `届く人数：${n.recipients}人（保存中の人）`)))) : emptyNote('まだお知らせを送っていません');
-
-    // --- 発信中のイベントと実績 ---
-    const list = items.length ? h('ul', { class: 'list' }, items.map((i) => {
-      const del = h('button', { type: 'button', class: 'btn btn-small btn-link' }, '削除');
-      del.addEventListener('click', async () => {
-        if (!confirm(`「${i.title}」を削除しますか？`)) return;
-        try { await api('DELETE', `/api/biz/${bid}/items/${i.id}`); toast('削除しました'); load(); } catch (e) { toast(e.message, 'error'); }
-      });
-      const notify = h('button', { type: 'button', class: 'btn btn-small btn-ghost' }, 'お知らせする');
-      notify.addEventListener('click', () => { nItem.value = String(i.id); noticeCard.scrollIntoView({ behavior: 'smooth' }); nMsg.focus(); });
-      return h('li', {},
-        h('div', { class: 'item-head' }, h('span', { class: 'badge' }, `${i.month}月`), i.isLimited ? h('span', { class: 'badge badge-limited' }, '季節限定') : null),
-        h('strong', {}, i.title), h('div', { class: 'small muted' }, i.spotName),
-        i.description ? h('div', { class: 'small' }, i.description) : null,
-        h('div', { class: 'kpis' },
-          h('span', { class: 'kpi', title: '「次やりたい」に保存した人数（かなえた人を含む）' }, '保存 ', h('b', {}, i.saves), '人'),
-          h('span', { class: 'kpi', title: 'このスポットに、イベントの月に来訪した数' }, '訪問 ', h('b', {}, i.visits), '回'),
-          h('span', { class: 'kpi kpi-main', title: '訪問のうち、このイベントを保存していた人の人数' }, '誘致 ', h('b', {}, i.attracted), '人')),
-        h('div', { class: 'row-actions' }, notify, del));
-    })) : emptyNote('まだ発信していません');
-
-    const postCard = h('section', { class: 'card' }, h('h2', {}, '季節のイベントを発信する'),
-      pf && pf.month ? h('p', { class: 'notice' }, `「次の一手」から開きました：${pf.month}月のイベントを発信しましょう`) : null, form);
-    const noticeCard = h('section', { class: 'card', id: 'notice-card' },
-      h('h2', {}, '保存した人へのお知らせ'),
-      h('p', { class: 'small muted' }, 'イベントを「次やりたい」に保存している人のホームに表示されます（90日間）。開催日や見どころを伝えて、来訪を後押ししましょう。'),
-      nForm, h('h3', {}, '送ったお知らせ'), noticeList);
-    body.replaceChildren(
-      postCard,
-      noticeCard,
-      h('section', { class: 'card' },
-        h('h2', {}, '発信中の季節のイベント'),
-        h('p', { class: 'small muted' }, '保存＝「次やりたい」に保存した人数／訪問＝イベントの月にスポットへ来訪した数／誘致＝訪問のうち保存していた人の人数（全期間）'),
-        list));
-    if (pf && pf.noticeItemId) { noticeCard.scrollIntoView(); nMsg.focus(); } else if (pf && pf.month) { postCard.scrollIntoView(); title.focus(); }
+    await renderPostTab(body, bid, pf, load);
   }
 
   // ======== ダッシュボード ========
@@ -248,7 +159,7 @@ export async function renderBusiness(view) {
       const act = c.action ? h('button', { type: 'button', class: 'btn btn-small btn-accent' }, c.action.label) : null;
       if (act) {
         act.addEventListener('click', () => {
-          if (c.action.type === 'notice') goTab('post', { noticeItemId: c.action.itemId });
+          if (c.action.type === 'notice') goTab('post', { noticeItemId: c.action.itemId, noticeTarget: c.action.target || 'savers' });
           else goTab('post', { month: c.action.month || null });
         });
       }
@@ -310,6 +221,23 @@ export async function renderBusiness(view) {
           h('td', {}, `${e.saves}人`), h('td', {}, `${e.visits}回`), h('td', {}, `${e.attracted}人`),
           h('td', {}, pct(e.attracted, e.saves))))))) : emptyNote('発信中のイベントがありません'),
       h('p', { class: 'small muted' }, '誘致率＝誘致した人数 ÷ 保存した人数'));
+
+    // カテゴリ別の反応（F-16-7）
+    const byCat = new Map();
+    for (const e of d.events) {
+      const k = e.category || '未設定';
+      const c = byCat.get(k) || { events: 0, saves: 0, attracted: 0, visits: 0 };
+      c.events++; c.saves += e.saves; c.attracted += e.attracted; c.visits += e.visits;
+      byCat.set(k, c);
+    }
+    const catRows = [...byCat.entries()].sort((a, b) => b[1].saves - a[1].saves);
+    const categories = h('section', { class: 'chart' },
+      h('h3', {}, 'カテゴリ別の反応（期間内）'),
+      catRows.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'ev-table' },
+        h('thead', {}, h('tr', {}, ['カテゴリ', 'イベント', '保存', '訪問', '誘致率'].map((x) => h('th', { scope: 'col' }, x)))),
+        h('tbody', {}, catRows.map(([k, c]) => h('tr', {}, h('th', { scope: 'row' }, k),
+          h('td', {}, `${c.events}件`), h('td', {}, `${c.saves}人`), h('td', {}, `${c.visits}回`), h('td', {}, pct(c.attracted, c.saves))))))) : emptyNote('データがありません'),
+      h('p', { class: 'small muted' }, 'カテゴリは発信画面で設定できます。「未設定」はカテゴリを選んでいないイベントです。'));
 
     // 発信カレンダー
     const cMax = Math.max(1, ...ins.calendar.map((c) => c.avgVisits || 0));
@@ -431,7 +359,7 @@ export async function renderBusiness(view) {
       toc,
       sec('next', '💡 気づきと次の一手', h('p', { class: 'small muted' }, '分析から、決まりごとに沿って自動で提案しています。'), cards),
       sec('ahead', '📅 これからの見込み', forecast, near, dormant),
-      sec('attract', '🎯 誘致', funnel, events, calendar),
+      sec('attract', '🎯 誘致', funnel, events, categories, calendar),
       sec('visits', '📊 来訪', monthly, mix, stages, heat),
       sec('people', '👥 来訪者の属性', attrs),
       sec('tour', '🧭 回遊・連携', co, routes),

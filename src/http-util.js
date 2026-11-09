@@ -31,7 +31,7 @@ function sendJson(res, status, body, extraHeaders = {}) {
 const BODY_LIMIT = 10 * 1024;
 
 /** JSON 本文を読み取る（上限 10KB） */
-function readJson(req) {
+function readJson(req, limit = BODY_LIMIT) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
@@ -39,7 +39,7 @@ function readJson(req) {
     req.on('data', (c) => {
       if (done) return;
       size += c.length;
-      if (size > BODY_LIMIT) {
+      if (size > limit) {
         done = true;
         reject(new HttpError(413, '送信データが大きすぎます'));
         req.resume();

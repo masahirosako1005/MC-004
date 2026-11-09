@@ -24,11 +24,12 @@ const LEVELS = validateLevels({
 async function startApp() {
   const db = openDb(':memory:');
   seedIfEmpty(db, seed);
-  const ctx = { db, levels: LEVELS, publicDir: path.join(ROOT, 'public'), now: () => new Date('2026-04-10T03:00:00Z') };
+  const uploadDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'passport-uploads-'));
+  const ctx = { db, levels: LEVELS, publicDir: path.join(ROOT, 'public'), uploadDir, now: () => new Date('2026-04-10T03:00:00Z') };
   const server = http.createServer(createHandler(ctx));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
-  return { db, ctx, base, close: () => new Promise((r) => server.close(r)) };
+  return { db, ctx, base, close: () => new Promise((r) => server.close(() => { fs.rmSync(uploadDir, { recursive: true, force: true }); r(); })) };
 }
 
 /** Cookie を保持する簡易クライアント */

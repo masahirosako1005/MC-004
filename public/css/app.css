@@ -462,3 +462,38 @@ body[data-rank="5"] .date-chip.is-demo { background: #3a2f10; border-color: var(
 .shop-notice { border-left: 4px solid var(--accent); padding-left: 10px; margin: 8px 0; }
 .shop-notice .small { margin-top: 2px; }
 .card[id^="dash-"], #notice-card { scroll-margin-top: 120px; }
+
+/* ---------- 発信機能のブラッシュアップ（設計書 17 章） ---------- */
+.item-img { display: block; width: calc(100% + 32px); max-height: 220px; object-fit: cover; margin: -16px -16px 10px; border-radius: var(--radius) var(--radius) 0 0; }
+.item-when { font-size: .85rem; color: var(--muted); margin: 2px 0 4px; }
+.item-coupon { font-size: .85rem; background: #fff3d6; color: #5b4300; border-radius: 8px; padding: 4px 8px; margin: 6px 0; }
+.item-partner { font-size: .85rem; margin: 4px 0; }
+.badge-cat { background: #eef3fb; border-color: #c9d6ec; color: #2f4d7a; }
+.badge-status-ongoing { background: #e3f4e6; border-color: #9fd2a8; color: #22663a; font-weight: 700; }
+.badge-status-upcoming { background: #fff1db; border-color: #f0c98a; color: #8a5300; }
+.chip-small { min-height: 32px; padding: 4px 10px; font-size: .8rem; }
+.cat-chips { padding-top: 0; }
+
+.post-layout { display: grid; gap: 16px; }
+@media (min-width: 900px) { .view:has(.post-layout) { max-width: 980px; } .post-layout { grid-template-columns: 1fr 1fr; align-items: start; } .post-side { position: sticky; top: 72px; } }
+.fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px 0; margin: 0 0 12px; }
+.fieldset legend { font-size: .85rem; color: var(--muted); padding: 0 4px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.advice { background: var(--bg); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }
+.advice h3 { font-size: .9rem; margin-bottom: 4px; }
+.advice ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: .83rem; }
+.checks { list-style: none; margin: 0 0 12px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 12px; font-size: .83rem; color: var(--muted); }
+.checks li.ok { color: var(--ok); font-weight: 600; }
+.checks-head { font-weight: 700; color: var(--text); margin-bottom: 2px; }
+.preview h3 { font-size: .9rem; }
+.preview .card { margin-top: 4px; }
+.img-now { display: flex; align-items: center; gap: 8px; margin: -6px 0 12px; }
+.img-thumb { width: 72px; height: 54px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); flex-shrink: 0; }
+.post-item { display: flex; gap: 10px; align-items: flex-start; }
+.filter-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.filter-row .month-chips { flex: 1; }
+.select-small { width: auto; margin: 0; padding: 6px 10px; font-size: .85rem; }
+.radio-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.radio { display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: .85rem; color: var(--text); cursor: pointer; }
+.radio.on { border-color: var(--accent); background: #fff3d6; color: #5b4300; }
+.post-layout > * { min-width: 0; }

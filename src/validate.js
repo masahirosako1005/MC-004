@@ -42,4 +42,19 @@ function location(lat, lng) {
   return { lat: null, lng: null };
 }
 
-module.exports = { str, email, password, id, month, location, bad };
+/** 任意の日付（空なら null） */
+function optDate(v, label) {
+  if (v === undefined || v === null || v === '') return null;
+  const { isValidDate } = require('./logic/dates');
+  if (!isValidDate(v)) throw bad(`${label}の形式が正しくありません`);
+  return v;
+}
+
+/** 任意の時刻 HH:MM（空なら null） */
+function optTime(v, label) {
+  if (v === undefined || v === null || v === '') return null;
+  if (typeof v !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) throw bad(`${label}の形式が正しくありません`);
+  return v;
+}
+
+module.exports = { str, email, password, id, month, location, bad, optDate, optTime };
