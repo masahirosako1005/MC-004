@@ -11,6 +11,7 @@
     "start": "node server.js",
     "reset": "node server.js --reset-only",
     "seed": "node scripts/make-seed.js",
+    "import-sample": "node scripts/import-sample.js",
     "test": "node --test"
   },
   "devDependencies": {

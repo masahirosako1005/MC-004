@@ -56,7 +56,8 @@ function checkin(db, levels, { userId, code, lat, lng, method, date }) {
     const prevStage = stampStage(visits - 1, levels);
     if (stage > prevStage) {
       const title = `${spot.name}の「${levels.stampStages[stage - 1].name}」`;
-      const r = insReward.run(userId, 'stamp', spot.id, null, stage, null, title, spot.revisit_coupon, now);
+      // year_month には来訪の年月を入れる（ダッシュボードの期間判定に使う）
+      const r = insReward.run(userId, 'stamp', spot.id, null, stage, ym, title, spot.revisit_coupon, now);
       rewards.push({ id: Number(r.lastInsertRowid), kind: 'stamp', title, coupon: spot.revisit_coupon, stage });
     }
 

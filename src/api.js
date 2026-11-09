@@ -7,6 +7,7 @@ const { nowIso } = require('./db');
 const { effectiveDate, isValidDate, yearMonth, monthOf } = require('./logic/dates');
 const { stampStage, appRank } = require('./logic/levels');
 const { checkin, routeProgress, completionCount } = require('./logic/progress');
+const { resolvePeriod, dashboard, itemStats } = require('./logic/analytics');
 
 function meInfo(ctx, user) {
   const { db, levels, now } = ctx;
@@ -253,7 +254,19 @@ const handlers = {
       `SELECT i.id, i.month, i.title, i.description, i.is_limited, s.name AS spot_name FROM seasonal_items i
        JOIN spots s ON s.id = i.spot_id WHERE s.business_id = ? ORDER BY i.month, i.id`,
     ).all(bid);
-    return { body: rows.map((r) => ({ id: r.id, month: r.month, title: r.title, description: r.description, isLimited: r.is_limited === 1, spotName: r.spot_name })) };
+    const stats = itemStats(ctx.db, rows.map((r) => r.id), null);
+    return {
+      body: rows.map((r) => ({
+        id: r.id, month: r.month, title: r.title, description: r.description, isLimited: r.is_limited === 1, spotName: r.spot_name,
+        ...(stats.get(r.id) || { saves: 0, done: 0, visits: 0, attracted: 0 }),
+      })),
+    };
+  },
+
+  async bizDashboard(ctx, { params, query }) {
+    const bid = bizId(ctx, params.id);
+    const period = resolvePeriod(query.get('from') || '', query.get('to') || '', ctx.now());
+    return { body: dashboard(ctx.db, ctx.levels, bid, period) };
   },
 
   async bizAddItem(ctx, { params, body }) {
@@ -320,6 +333,7 @@ const ROUTES = [
   ['POST', '/api/biz/:id/items', 'bizAddItem', false],
   ['DELETE', '/api/biz/:id/items/:itemId', 'bizDeleteItem', false],
   ['GET', '/api/biz/:id/spots', 'bizSpots', false],
+  ['GET', '/api/biz/:id/dashboard', 'bizDashboard', false],
 ].map(([method, pattern, name, needAuth]) => {
   const keys = [];
   const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '$');

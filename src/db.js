@@ -57,7 +57,82 @@ function openDb(file) {
   db.exec('PRAGMA foreign_keys = ON;');
   if (file !== ':memory:') db.exec('PRAGMA journal_mode = WAL;');
   db.exec(SCHEMA);
+  migrate(db);
   return db;
+}
+
+/** 既存の DB に後から追加した列・テーブルを足す（設計書 15.1） */
+function migrate(db) {
+  const cols = new Set(db.prepare('PRAGMA table_info(users)').all().map((c) => c.name));
+  const add = [
+    ['gender', 'TEXT NULL'], ['age_group', 'TEXT NULL'], ['region', 'TEXT NULL'],
+    ['is_imported', 'INTEGER NOT NULL DEFAULT 0'],
+  ];
+  for (const [name, type] of add) {
+    if (!cols.has(name)) db.exec(`ALTER TABLE users ADD COLUMN ${name} ${type}`);
+  }
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS legacy_rewards(
+      id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      reward_name TEXT NOT NULL, prize_name TEXT NOT NULL, awarded_at TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS idx_visits_spot ON visits(spot_id, visit_date);
+  `);
+}
+
+/** 'YYYY-MM-DD HH:MM:SS'（日本時間）→ ISO 文字列（UTC） */
+const jstToIso = (s) => new Date(`${s.replace(' ', 'T')}+09:00`).toISOString();
+
+/**
+ * サンプルデータから作った過去の活動データを投入する（取り込み済みなら何もしない）。
+ * 来訪から本アプリの定義でルート制覇を計算する（特典は発行しない）。
+ */
+function importActivityIfMissing(db, activity) {
+  if (!activity) return false;
+  const { c } = db.prepare('SELECT COUNT(*) AS c FROM users WHERE is_imported = 1').get();
+  if (c > 0) return false;
+  const spotId = new Map(db.prepare('SELECT id, name FROM spots').all().map((s) => [s.name, s.id]));
+  tx(db, () => {
+    const insU = db.prepare(
+      `INSERT OR IGNORE INTO users(id, email, password_hash, nickname, created_at, gender, age_group, region, is_imported)
+       VALUES (?, ?, '!', ?, ?, ?, ?, ?, 1)`,
+    );
+    for (const u of activity.users) {
+      insU.run(u.id, `sample-${u.id}@example.invalid`, String(u.name).slice(0, 20) || `traveler${u.id}`,
+        u.registeredAt ? jstToIso(u.registeredAt) : nowIso(), u.gender, u.ageGroup, u.region);
+    }
+    const insV = db.prepare(
+      `INSERT OR IGNORE INTO visits(user_id, spot_id, visit_date, lat, lng, method, created_at)
+       VALUES (?, ?, ?, NULL, NULL, 'qr', ?)`,
+    );
+    for (const v of activity.visits) {
+      const sid = spotId.get(v.spot);
+      if (sid) insV.run(v.userId, sid, v.at.slice(0, 10), jstToIso(v.at));
+    }
+    const insL = db.prepare('INSERT INTO legacy_rewards(user_id, reward_name, prize_name, awarded_at) VALUES (?, ?, ?, ?)');
+    for (const r of activity.legacyRewards) insL.run(r.userId, r.rewardName, r.prizeName, jstToIso(r.at));
+
+    const findItem = db.prepare('SELECT id FROM seasonal_items WHERE spot_id = ? AND month = ? AND title = ?');
+    const visited = db.prepare(
+      "SELECT 1 AS x FROM visits WHERE user_id = ? AND spot_id = ? AND CAST(substr(visit_date, 6, 2) AS INTEGER) = ? LIMIT 1",
+    );
+    const insW = db.prepare('INSERT INTO wishes(user_id, seasonal_item_id, spot_id, month, memo, done_at, created_at) VALUES (?, ?, ?, ?, NULL, ?, ?)');
+    for (const w of activity.wishes) {
+      const item = findItem.get(w.spotId, w.month, w.title);
+      if (!item) continue;
+      const at = w.at ? jstToIso(w.at) : nowIso();
+      insW.run(w.userId, item.id, w.spotId, w.month, visited.get(w.userId, w.spotId, w.month) ? at : null, at);
+    }
+
+    // 取り込んだ来訪から、同じ月の中で全スポットを回ったルートを制覇として記録
+    db.prepare(
+      `INSERT OR IGNORE INTO route_completions(user_id, route_id, year_month, created_at)
+       SELECT v.user_id, rs.route_id, substr(v.visit_date, 1, 7), MAX(v.created_at)
+       FROM visits v JOIN route_spots rs ON rs.spot_id = v.spot_id JOIN users u ON u.id = v.user_id AND u.is_imported = 1
+       GROUP BY v.user_id, rs.route_id, substr(v.visit_date, 1, 7)
+       HAVING COUNT(DISTINCT v.spot_id) = (SELECT COUNT(*) FROM route_spots r2 WHERE r2.route_id = rs.route_id)`,
+    ).run();
+  });
+  return true;
 }
 
 /** fn をトランザクションで実行する。例外時はロールバック。 */
@@ -102,4 +177,4 @@ function seedIfEmpty(db, seed) {
   return true;
 }
 
-module.exports = { openDb, tx, seedIfEmpty, nowIso };
+module.exports = { openDb, tx, seedIfEmpty, importActivityIfMissing, nowIso };
