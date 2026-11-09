@@ -38,7 +38,18 @@ function main() {
   }
 
   const handler = createHandler({ db, levels, publicDir: path.join(ROOT, 'public'), now: () => new Date() });
-  http.createServer(handler).listen(PORT, HOST, () => {
+  const server = http.createServer(handler);
+  server.on('error', (e) => {
+    if (e.code === 'EADDRINUSE') {
+      console.error(`起動できません：ポート ${PORT} は別のプログラムが使用中です。`);
+      console.error('前に起動したサーバーを Ctrl+C で止めるか、別のポートで起動してください（例：$env:PORT=3001; node server.js）。');
+    } else {
+      console.error(`起動できません：${e.message}`);
+    }
+    db.close();
+    process.exit(1);
+  });
+  server.listen(PORT, HOST, () => {
     console.log(`旅の続きパスポート: http://localhost:${PORT}/`);
   });
 }
