@@ -6,6 +6,7 @@ const path = require('path');
 const { openDb, seedIfEmpty, importActivityIfMissing, generateImportedRewards } = require('./src/db');
 const { loadLevels } = require('./src/logic/levels');
 const { createHandler } = require('./src/router');
+const { applyDemoExtras } = require('./src/demoExtras');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '127.0.0.1'; // PC からのみ接続（設計書 1 章）
@@ -15,6 +16,7 @@ const DB_FILE = process.env.DB_FILE ? path.resolve(process.env.DB_FILE) : path.j
 const SEED_FILE = path.join(ROOT, 'data', 'seed.json');
 const ACTIVITY_FILE = path.join(ROOT, 'data', 'sample-activity.json');
 const DEMO_ACTIVITY_FILE = path.join(ROOT, 'data', 'demo-activity.json');
+const DEMO_EXTRAS_FILE = path.join(ROOT, 'data', 'demo-extras.json');
 // イベントの写真の保存先：data/app.db なら data/uploads、別の DB（確認用など）なら <名前>-uploads
 const DB_BASE = path.basename(DB_FILE, path.extname(DB_FILE));
 const UPLOAD_DIR = path.join(path.dirname(DB_FILE), DB_BASE === 'app' ? 'uploads' : `${DB_BASE}-uploads`);
@@ -55,6 +57,13 @@ function main() {
   }
   const rewards = generateImportedRewards(db, levels);
   if (rewards > 0) console.log(`過去の活動データの特典を再現しました（${rewards}件）`);
+  // デモ用の追加データ（架空）：イベントの詳細・写真、利用者の声、デモ利用者の履歴、お知らせ
+  if (fs.existsSync(DEMO_EXTRAS_FILE)) {
+    const extras = JSON.parse(fs.readFileSync(DEMO_EXTRAS_FILE, 'utf8'));
+    if (applyDemoExtras(db, levels, extras, { uploadDir: UPLOAD_DIR, demoEmail: seed.demoUser && seed.demoUser.email })) {
+      console.log('デモ用の追加データを投入しました');
+    }
+  }
   if (resetOnly) {
     console.log('データベースを作り直しました');
     db.close();

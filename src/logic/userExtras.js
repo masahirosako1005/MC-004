@@ -99,9 +99,14 @@ function nextSteps(db, levels, user, date) {
   const counts = db.prepare(
     'SELECT v.spot_id, s.name, COUNT(*) AS c FROM visits v JOIN spots s ON s.id = v.spot_id WHERE v.user_id = ? GROUP BY v.spot_id',
   ).all(user.id);
-  for (const c of counts) {
-    const next = levels.stampStages[stampStage(c.c, levels)];
-    if (c.c >= 2 && next && next.visits - c.c === 1) {
+  // 似た提案が並ばないよう、いちばん上の段階に近いもの 1 件だけ
+  const near = counts
+    .map((c) => ({ c, next: levels.stampStages[stampStage(c.c, levels)] }))
+    .filter(({ c, next }) => c.c >= 2 && next && next.visits - c.c === 1)
+    .sort((a, b) => b.next.visits - a.next.visits)
+    .slice(0, 1);
+  for (const { c, next } of near) {
+    {
       out.push({
         score: 70 + next.visits / 100, icon: '🌸', link: `#/spot/${c.spot_id}`,
         title: `${c.name}は、あと 1 回で「${next.name}」`,
