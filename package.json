@@ -1,0 +1,20 @@
+{
+  "name": "tabi-no-tsuzuki-passport",
+  "version": "1.0.0",
+  "private": true,
+  "description": "旅の続きパスポート（デモ版）",
+  "main": "server.js",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "reset": "node server.js --reset-only",
+    "seed": "node scripts/make-seed.js",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "jsqr": "^1.4.0",
+    "qrcode-generator": "^2.0.4"
+  }
+}

@@ -1,0 +1,88 @@
+'use strict';
+// リクエストの振り分け：API と静的ファイル配信
+const fs = require('fs');
+const path = require('path');
+const { HttpError, sendJson, readJson, parseCookies, SECURITY_HEADERS } = require('./http-util');
+const { matchRoute } = require('./api');
+const auth = require('./auth');
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+function serveStatic(publicDir, pathname, res) {
+  let rel;
+  try {
+    rel = decodeURIComponent(pathname);
+  } catch {
+    rel = null;
+  }
+  if (rel === null || rel.includes('\0')) return notFound(res);
+  if (rel === '/') rel = '/index.html';
+  const root = path.resolve(publicDir);
+  const file = path.resolve(root, '.' + path.posix.normalize(rel));
+  // public/ の外は配信しない（パストラバーサル対策）
+  if (file !== root && !file.startsWith(root + path.sep)) return notFound(res);
+  const type = MIME[path.extname(file).toLowerCase()];
+  if (!type) return notFound(res);
+  fs.readFile(file, (err, data) => {
+    if (err) return notFound(res);
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache', ...SECURITY_HEADERS });
+    res.end(data);
+  });
+}
+
+function notFound(res) {
+  res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS });
+  res.end('Not Found');
+}
+
+/** 変更系リクエストの CSRF 対策：JSON であること、Origin が一致すること */
+function checkWriteRequest(req) {
+  const ct = (req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  if (ct !== 'application/json') throw new HttpError(415, 'リクエストの形式が正しくありません');
+  const origin = req.headers.origin;
+  if (origin && origin !== `http://${req.headers.host}`) throw new HttpError(403, '許可されていない操作です');
+}
+
+function createHandler(ctx) {
+  return async function handle(req, res) {
+    let url;
+    try {
+      url = new URL(req.url, 'http://localhost');
+    } catch {
+      return notFound(res);
+    }
+    if (!url.pathname.startsWith('/api/')) {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return notFound(res);
+      return serveStatic(ctx.publicDir, url.pathname, res);
+    }
+    try {
+      const { route, params, pathMatched } = matchRoute(req.method, url.pathname);
+      if (!route) throw new HttpError(pathMatched ? 405 : 404, '見つかりません');
+      const isWrite = req.method !== 'GET';
+      if (isWrite) checkWriteRequest(req);
+      const token = parseCookies(req.headers.cookie)[auth.COOKIE];
+      const user = auth.userFromToken(ctx.db, token);
+      if (route.needAuth && !user) throw new HttpError(401, 'ログインしてください');
+      const body = isWrite ? await readJson(req) : {};
+      const out = await route.handler(ctx, { user, token, params, body, query: url.searchParams });
+      sendJson(res, out.status || 200, out.body, out.headers);
+    } catch (e) {
+      if (e instanceof HttpError) return sendJson(res, e.status, { error: e.message });
+      // 詳細はサーバーのログだけに出す
+      console.error('[error]', req.method, url.pathname, e);
+      sendJson(res, 500, { error: '時間をおいてもう一度お試しください' });
+    }
+  };
+}
+
+module.exports = { createHandler };

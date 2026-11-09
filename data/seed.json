@@ -1,0 +1,350 @@
+{
+  "note": "スポット名のみサンプルデータから取り込み。その他はすべて架空のデータ。",
+  "demoUser": {
+    "email": "demo@example.com",
+    "password": "demo-pass-2026",
+    "nickname": "デモ旅人"
+  },
+  "businesses": [
+    {
+      "id": 1,
+      "name": "鈴風高原音楽協会",
+      "description": "鈴風高原音楽協会（架空の事業者）"
+    },
+    {
+      "id": 2,
+      "name": "薄青岬ガイドの会",
+      "description": "薄青岬ガイドの会（架空の事業者）"
+    },
+    {
+      "id": 3,
+      "name": "虹帆町夜市組合",
+      "description": "虹帆町夜市組合（架空の事業者）"
+    },
+    {
+      "id": 4,
+      "name": "星綴港商店会",
+      "description": "星綴港商店会（架空の事業者）"
+    },
+    {
+      "id": 5,
+      "name": "月灯ファーム",
+      "description": "月灯ファーム（架空の事業者）"
+    },
+    {
+      "id": 6,
+      "name": "雫森谷ボートハウス",
+      "description": "雫森谷ボートハウス（架空の事業者）"
+    },
+    {
+      "id": 7,
+      "name": "白波離島灯台守の会",
+      "description": "白波離島灯台守の会（架空の事業者）"
+    }
+  ],
+  "spots": [
+    {
+      "id": 1,
+      "name": "雪雫の音楽堂（鈴風高原）",
+      "businessId": 1,
+      "description": "高原の木立に建つ小さな音楽堂。季節ごとに響きが変わる。",
+      "lat": 35,
+      "lng": 135,
+      "code": "NS-B32LM7",
+      "revisitCoupon": "オルゴール工房 参加料100円引き"
+    },
+    {
+      "id": 2,
+      "name": "星綾の潮見台（星凪諸島・薄青岬）",
+      "businessId": 2,
+      "description": "岬の先端にある展望台。潮と星の両方を楽しめる。",
+      "lat": 35.01,
+      "lng": 135.01,
+      "code": "NS-26KN4W",
+      "revisitCoupon": "ガイドツアー ホットドリンク1杯サービス"
+    },
+    {
+      "id": 3,
+      "name": "虹灯りの夜市（虹帆町）",
+      "businessId": 3,
+      "description": "七色の提灯が連なる港町の夜市。",
+      "lat": 35.02,
+      "lng": 135.02,
+      "code": "NS-Y2T8LH",
+      "revisitCoupon": "夜市の屋台 1品50円引き"
+    },
+    {
+      "id": 4,
+      "name": "灯雲の石畳通り（星綴港）",
+      "businessId": 4,
+      "description": "ガス灯が並ぶ港の石畳通り。小さな店がひしめく。",
+      "lat": 35.03,
+      "lng": 135.03,
+      "code": "NS-2K7RGW",
+      "revisitCoupon": "加盟店で使える 100円割引"
+    },
+    {
+      "id": 5,
+      "name": "月花の風車丘（月灯集落）",
+      "businessId": 5,
+      "description": "白い風車が回る丘。季節の花畑が広がる。",
+      "lat": 35.04,
+      "lng": 135.04,
+      "code": "NS-KPWMHX",
+      "revisitCoupon": "花摘み体験 1束おまけ"
+    },
+    {
+      "id": 6,
+      "name": "瑠璃凪の水鏡湖（雫森谷）",
+      "businessId": 6,
+      "description": "風のない日は空を映す鏡のような湖。",
+      "lat": 35.05,
+      "lng": 135.05,
+      "code": "NS-MY65Q5",
+      "revisitCoupon": "貸しボート 10分延長サービス"
+    },
+    {
+      "id": 7,
+      "name": "風詠みの灯台（白波離島）",
+      "businessId": 7,
+      "description": "離島の岬に立つ白い灯台。風の音が詩のように響く。",
+      "lat": 35.06,
+      "lng": 135.06,
+      "code": "NS-MHSU6N",
+      "revisitCoupon": "灯台記念ポストカード プレゼント"
+    }
+  ],
+  "routes": [
+    {
+      "id": 1,
+      "name": "港と夜市の灯りめぐり",
+      "description": "夜市・石畳通り・灯台を巡る灯りのルート。",
+      "routeCoupon": "星綴港 ルート制覇記念 灯りのしおり",
+      "spotIds": [
+        3,
+        4,
+        7
+      ]
+    },
+    {
+      "id": 2,
+      "name": "高原と湖の静けさめぐり",
+      "description": "音楽堂・湖・風車の丘を巡る静かなルート。",
+      "routeCoupon": "雫森谷 ルート制覇記念 ハーブティー1杯",
+      "spotIds": [
+        1,
+        6,
+        5
+      ]
+    },
+    {
+      "id": 3,
+      "name": "海辺の絶景めぐり",
+      "description": "潮見台・灯台・石畳通りを巡る海辺のルート。",
+      "routeCoupon": "薄青岬 ルート制覇記念 絵はがきセット",
+      "spotIds": [
+        2,
+        7,
+        4
+      ]
+    }
+  ],
+  "seasonalItems": [
+    {
+      "spotId": 1,
+      "month": 1,
+      "title": "雪明かりの夜想曲コンサート",
+      "description": "雪の反射光だけで照らす夜のピアノ演奏会。",
+      "isLimited": true
+    },
+    {
+      "spotId": 1,
+      "month": 4,
+      "title": "春告げの野外リハーサル見学",
+      "description": "雪どけの芝生で楽団の練習をのぞける。",
+      "isLimited": false
+    },
+    {
+      "spotId": 1,
+      "month": 7,
+      "title": "星空オルゴール工房",
+      "description": "夏休みだけの手作りオルゴール体験。",
+      "isLimited": true
+    },
+    {
+      "spotId": 1,
+      "month": 10,
+      "title": "紅葉ホールの弦楽四重奏",
+      "description": "窓いっぱいの紅葉を背に聴く室内楽。",
+      "isLimited": false
+    },
+    {
+      "spotId": 2,
+      "month": 2,
+      "title": "冬空の天の川観察会",
+      "description": "空気が澄む季節だけの満天の星。",
+      "isLimited": false
+    },
+    {
+      "spotId": 2,
+      "month": 5,
+      "title": "潮風ピクニック",
+      "description": "新緑の芝生で潮風を感じるお弁当タイム。",
+      "isLimited": false
+    },
+    {
+      "spotId": 2,
+      "month": 8,
+      "title": "夜光虫の青い海",
+      "description": "夏の夜だけ現れる青く光る波打ち際。",
+      "isLimited": true
+    },
+    {
+      "spotId": 2,
+      "month": 11,
+      "title": "渡り鳥ウォッチング",
+      "description": "南へ向かう渡り鳥の群れを双眼鏡で。",
+      "isLimited": false
+    },
+    {
+      "spotId": 3,
+      "month": 3,
+      "title": "春いちご屋台",
+      "description": "摘みたていちごの串やスイーツが並ぶ。",
+      "isLimited": false
+    },
+    {
+      "spotId": 3,
+      "month": 6,
+      "title": "あじさい灯籠市",
+      "description": "雨の日だけ灯るあじさい色の灯籠。",
+      "isLimited": true
+    },
+    {
+      "spotId": 3,
+      "month": 9,
+      "title": "月見だんご屋台",
+      "description": "十五夜に合わせたおだんごの食べ比べ。",
+      "isLimited": false
+    },
+    {
+      "spotId": 3,
+      "month": 12,
+      "title": "冬灯りのホットりんご屋台",
+      "description": "湯気の立つホットりんごジュースで温まる。",
+      "isLimited": true
+    },
+    {
+      "spotId": 4,
+      "month": 1,
+      "title": "初売り福袋さんぽ",
+      "description": "通りの店がそろって出す小さな福袋めぐり。",
+      "isLimited": false
+    },
+    {
+      "spotId": 4,
+      "month": 4,
+      "title": "桜ランタンのナイトウォーク",
+      "description": "桜色のランタンが石畳を照らす春の夜。",
+      "isLimited": true
+    },
+    {
+      "spotId": 4,
+      "month": 7,
+      "title": "風鈴の小道",
+      "description": "軒先の風鈴が鳴る夏の涼み歩き。",
+      "isLimited": false
+    },
+    {
+      "spotId": 4,
+      "month": 10,
+      "title": "秋の古書市",
+      "description": "港の倉庫から出てきた古書が並ぶ。",
+      "isLimited": false
+    },
+    {
+      "spotId": 5,
+      "month": 2,
+      "title": "早咲き菜の花の丘",
+      "description": "寒さの中で一足早く咲く菜の花。",
+      "isLimited": false
+    },
+    {
+      "spotId": 5,
+      "month": 5,
+      "title": "風車とネモフィラの丘",
+      "description": "丘一面が青く染まる数週間だけの景色。",
+      "isLimited": true
+    },
+    {
+      "spotId": 5,
+      "month": 8,
+      "title": "ひまわり迷路",
+      "description": "背丈を超えるひまわりの迷路に挑戦。",
+      "isLimited": false
+    },
+    {
+      "spotId": 5,
+      "month": 11,
+      "title": "風車のライトアップ",
+      "description": "晩秋の夜、風車が灯りをまとう。",
+      "isLimited": false
+    },
+    {
+      "spotId": 6,
+      "month": 3,
+      "title": "雪どけの水鏡ボート",
+      "description": "残雪の山が湖面に映る朝のボート。",
+      "isLimited": false
+    },
+    {
+      "spotId": 6,
+      "month": 6,
+      "title": "ホタルの夕べ",
+      "description": "湖畔の小川に舞うホタルの光。",
+      "isLimited": true
+    },
+    {
+      "spotId": 6,
+      "month": 9,
+      "title": "湖畔の新そば",
+      "description": "谷の新そばを湖を眺めながら。",
+      "isLimited": false
+    },
+    {
+      "spotId": 6,
+      "month": 12,
+      "title": "氷上の星見カフェ",
+      "description": "凍った湖のほとりで星を見ながら一休み。",
+      "isLimited": true
+    },
+    {
+      "spotId": 7,
+      "month": 1,
+      "title": "初日の出の灯台開放",
+      "description": "元日だけ開く灯台の上から初日の出を。",
+      "isLimited": true
+    },
+    {
+      "spotId": 7,
+      "month": 4,
+      "title": "灯台レンズ見学",
+      "description": "春の公開日に巨大なレンズを間近で。",
+      "isLimited": false
+    },
+    {
+      "spotId": 7,
+      "month": 7,
+      "title": "夕凪サンセットクルーズ",
+      "description": "灯台を海から眺める夏の夕暮れ。",
+      "isLimited": false
+    },
+    {
+      "spotId": 7,
+      "month": 10,
+      "title": "灯台ヒストリーツアー",
+      "description": "灯台守の暮らしを聞く秋のツアー。",
+      "isLimited": false
+    }
+  ]
+}

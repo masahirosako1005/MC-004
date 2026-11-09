@@ -1,0 +1,16 @@
+{
+  "stampStages": [
+    { "visits": 1, "name": "芽" },
+    { "visits": 2, "name": "若葉" },
+    { "visits": 3, "name": "つぼみ" },
+    { "visits": 5, "name": "花" },
+    { "visits": 10, "name": "実り" }
+  ],
+  "appRanks": [
+    { "completions": 1, "name": "旅人" },
+    { "completions": 2, "name": "顔なじみ" },
+    { "completions": 3, "name": "常連" },
+    { "completions": 5, "name": "名誉町民" },
+    { "completions": 10, "name": "N西の殿堂" }
+  ]
+}

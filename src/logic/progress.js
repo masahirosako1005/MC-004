@@ -1,0 +1,101 @@
+'use strict';
+// 来訪記録・スタンプ・回遊・アプリ段階のロジック（設計書 6 章）
+const { HttpError } = require('../http-util');
+const { tx, nowIso } = require('../db');
+const { yearMonth } = require('./dates');
+const { stampStage, appRank } = require('./levels');
+
+function visitCount(db, userId, spotId) {
+  return db.prepare('SELECT COUNT(*) AS c FROM visits WHERE user_id = ? AND spot_id = ?').get(userId, spotId).c;
+}
+
+function completionCount(db, userId) {
+  return db.prepare('SELECT COUNT(*) AS c FROM route_completions WHERE user_id = ?').get(userId).c;
+}
+
+/** ルートの、指定年月での進み具合 */
+function routeProgress(db, userId, routeId, ym) {
+  const rows = db.prepare(
+    `SELECT s.id, s.name,
+       EXISTS(SELECT 1 FROM visits v WHERE v.user_id = ? AND v.spot_id = s.id AND substr(v.visit_date, 1, 7) = ?) AS visited
+     FROM route_spots rs JOIN spots s ON s.id = rs.spot_id WHERE rs.route_id = ? ORDER BY s.id`,
+  ).all(userId, ym, routeId);
+  const spots = rows.map((r) => ({ id: r.id, name: r.name, visited: r.visited === 1 }));
+  return { spots, visited: spots.filter((s) => s.visited).length, total: spots.length };
+}
+
+/**
+ * 来訪を記録し、ボーナスを判定する。
+ * @returns 画面の演出に使う結果
+ */
+function checkin(db, levels, { userId, code, lat, lng, method, date }) {
+  const spot = db.prepare('SELECT id, name, revisit_coupon FROM spots WHERE code = ?').get(code);
+  if (!spot) throw new HttpError(404, 'QRコードが正しくありません');
+  const ym = yearMonth(date);
+
+  return tx(db, () => {
+    const now = nowIso();
+    const rankBefore = appRank(completionCount(db, userId), levels);
+    try {
+      db.prepare('INSERT INTO visits(user_id, spot_id, visit_date, lat, lng, method, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(userId, spot.id, date, lat, lng, method, now);
+    } catch (e) {
+      if (/UNIQUE/i.test(String(e.message))) throw new HttpError(409, '今日はすでに記録済みです。また別の日に来てくださいね！');
+      throw e;
+    }
+
+    const rewards = [];
+    const insReward = db.prepare(
+      `INSERT INTO rewards(user_id, kind, spot_id, route_id, stage, year_month, title, coupon, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+
+    // スタンプ段階（初回で段階 1 になったときも含めて、上がったらボーナス）
+    const visits = visitCount(db, userId, spot.id);
+    const stage = stampStage(visits, levels);
+    const prevStage = stampStage(visits - 1, levels);
+    if (stage > prevStage) {
+      const title = `${spot.name}の「${levels.stampStages[stage - 1].name}」`;
+      const r = insReward.run(userId, 'stamp', spot.id, null, stage, null, title, spot.revisit_coupon, now);
+      rewards.push({ id: Number(r.lastInsertRowid), kind: 'stamp', title, coupon: spot.revisit_coupon, stage });
+    }
+
+    // 回遊判定（同じ月の中で全スポット訪問、1 ルート月 1 回まで）
+    const completedRoutes = [];
+    const routes = db.prepare(
+      'SELECT r.id, r.name, r.route_coupon FROM routes r JOIN route_spots rs ON rs.route_id = r.id WHERE rs.spot_id = ? ORDER BY r.id',
+    ).all(spot.id);
+    for (const route of routes) {
+      const p = routeProgress(db, userId, route.id, ym);
+      if (p.total === 0 || p.visited < p.total) continue;
+      const ins = db.prepare('INSERT OR IGNORE INTO route_completions(user_id, route_id, year_month, created_at) VALUES (?, ?, ?, ?)')
+        .run(userId, route.id, ym, now);
+      if (ins.changes === 0) continue; // この月は完了済み
+      const [y, m] = ym.split('-');
+      const title = `${route.name} 制覇（${y}年${Number(m)}月）`;
+      const r = insReward.run(userId, 'route', null, route.id, null, ym, title, route.route_coupon, now);
+      rewards.push({ id: Number(r.lastInsertRowid), kind: 'route', title, coupon: route.route_coupon });
+      completedRoutes.push({ id: route.id, name: route.name });
+    }
+
+    const completions = completionCount(db, userId);
+    const rankAfter = appRank(completions, levels);
+    return {
+      spot: { id: spot.id, name: spot.name },
+      visitDate: date,
+      locationKnown: lat !== null && lng !== null,
+      visits,
+      stage,
+      stageName: stage > 0 ? levels.stampStages[stage - 1].name : null,
+      stageUp: stage > prevStage,
+      rewards,
+      completedRoutes,
+      completions,
+      rank: rankAfter,
+      rankUp: rankAfter > rankBefore,
+      rankName: rankAfter > 0 ? levels.appRanks[rankAfter - 1].name : null,
+    };
+  });
+}
+
+module.exports = { checkin, routeProgress, visitCount, completionCount };

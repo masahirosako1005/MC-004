@@ -1,0 +1,296 @@
+# 設計書 — 旅の続きパスポート
+
+- 版：1.0（**人間による承認済み**、2026-11-09）
+- 改訂履歴：0.1 初版／0.2 初回来訪でも特典を出すこと、デモ用利用者の用意を確定／1.0 承認
+- 作成日：2026-11-09
+- 対応する要件：[requirements.md](requirements.md) 版 1.1
+
+---
+
+## 1. 全体構成
+
+```
+[PC ブラウザ（スマホ表示モード）]
+        │  HTTP（127.0.0.1:3000）
+        ▼
+[Node.js サーバー（標準モジュールのみ）]
+   ├─ 静的ファイル配信（public/）
+   ├─ JSON API（/api/...）
+   └─ node:sqlite ── data/app.db（ローカルファイル）
+```
+
+| 層 | 技術 | 備考 |
+|---|---|---|
+| サーバー | Node.js v24、標準モジュール（`http`, `crypto`, `fs`, `path`） | フレームワークは使わない |
+| DB | `node:sqlite`（Node.js 内蔵） | 外部インストール不要 |
+| フロント | HTML / CSS / JavaScript（フレームワークなし、1 ページ構成） | ビルド不要 |
+| QR | jsQR（読み取り）、qrcode-generator（生成） | `public/vendor/` に配置。外部 CDN は使わない |
+| テスト | `node:test`（Node.js 内蔵） | 追加ライブラリ不要 |
+
+- 待ち受け：`127.0.0.1:3000`（PC からのみ接続）。
+- 外部への通信は一切行わない。
+
+## 2. フォルダ構成
+
+```
+server.js              起動処理
+src/
+  router.js            静的配信、CSRF チェック、API への振り分け
+  api.js               各 API の処理と URL の対応表
+  db.js                DB 接続・スキーマ作成・初期データ投入
+  auth.js              パスワードのハッシュ化、セッション
+  logic/
+    dates.js           日付の扱い（実効日付、年月）
+    levels.js          設定ファイルの読み込み・検証、スタンプ段階・アプリ段階の計算
+    progress.js        来訪記録・ボーナス判定・回遊判定
+  validate.js          入力値検証
+  http-util.js         JSON 応答、エラー応答、本文の読み取り
+public/
+  index.html
+  css/app.css          段階ごとの見た目（data-rank 0〜5）
+  js/app.js            利用者画面（ハッシュによる画面切り替え）
+  js/business.js       事業者画面
+  js/qr.js             QR 読み取り・位置情報
+  js/util.js           共通部品（要素生成、API 呼び出し）
+  vendor/              jsQR, qrcode-generator
+config/levels.json     スタンプ・アプリ段階の設定
+data/
+  seed.json            初期データ（架空。スポット名のみサンプルデータから）
+  app.db               SQLite ファイル（git 管理外）
+scripts/make-seed.js   サンプルデータからスポット名を取り込み seed.json を作る
+tests/                 自動テスト
+docs/                  要件定義書・設計書
+```
+
+## 3. 日付の考え方（重要）
+
+- **実効日付** = 利用者のデモ用日付（設定されていれば）／なければ今日（日本時間）。
+- 来訪の記録、1 日 1 回の判定、月ごとの季節の楽しみ、回遊の月次判定、「次やりたい」のお知らせは、**すべて実効日付**で行う。
+- 実際の日時（`created_at`）も別に記録する。
+- 日付は `YYYY-MM-DD`、年月は `YYYY-MM` の文字列で保存する。
+
+## 4. データモデル
+
+```sql
+users(
+  id INTEGER PK, email TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL,
+  nickname TEXT NOT NULL, demo_date TEXT NULL, created_at TEXT NOT NULL)
+
+sessions(
+  token_hash TEXT PK, user_id INTEGER NOT NULL REFERENCES users,
+  expires_at TEXT NOT NULL)
+
+businesses(
+  id INTEGER PK, name TEXT NOT NULL, description TEXT)
+
+spots(
+  id INTEGER PK, name TEXT NOT NULL, business_id INTEGER REFERENCES businesses,
+  description TEXT, lat REAL, lng REAL,
+  code TEXT UNIQUE NOT NULL,            -- QR・コード入力に使う文字列
+  revisit_coupon TEXT NOT NULL)         -- 再訪ボーナスの特典内容
+
+seasonal_items(                         -- 季節の楽しみ
+  id INTEGER PK, spot_id INTEGER NOT NULL REFERENCES spots,
+  month INTEGER NOT NULL CHECK(month BETWEEN 1 AND 12),
+  title TEXT NOT NULL, description TEXT,
+  is_limited INTEGER NOT NULL DEFAULT 0, -- 季節限定スポット・体験
+  created_at TEXT NOT NULL)
+
+routes(
+  id INTEGER PK, name TEXT NOT NULL, description TEXT,
+  route_coupon TEXT NOT NULL)           -- 回遊ボーナスの特典内容
+route_spots(
+  route_id INTEGER REFERENCES routes, spot_id INTEGER REFERENCES spots,
+  PRIMARY KEY(route_id, spot_id))
+
+wishes(                                 -- 次やりたい
+  id INTEGER PK, user_id INTEGER NOT NULL REFERENCES users,
+  seasonal_item_id INTEGER NULL REFERENCES seasonal_items,
+  spot_id INTEGER NOT NULL REFERENCES spots,
+  month INTEGER NOT NULL CHECK(month BETWEEN 1 AND 12),
+  memo TEXT, done_at TEXT NULL, created_at TEXT NOT NULL)
+
+visits(
+  id INTEGER PK, user_id INTEGER NOT NULL REFERENCES users,
+  spot_id INTEGER NOT NULL REFERENCES spots,
+  visit_date TEXT NOT NULL,             -- 実効日付
+  lat REAL NULL, lng REAL NULL,         -- NULL = 位置不明
+  method TEXT NOT NULL CHECK(method IN ('qr','code','demo')),
+  created_at TEXT NOT NULL,
+  UNIQUE(user_id, spot_id, visit_date)) -- 1 日 1 回を DB で保証
+
+route_completions(
+  id INTEGER PK, user_id INTEGER NOT NULL REFERENCES users,
+  route_id INTEGER NOT NULL REFERENCES routes,
+  year_month TEXT NOT NULL, created_at TEXT NOT NULL,
+  UNIQUE(user_id, route_id, year_month)) -- 1 ルート月 1 回を DB で保証
+
+rewards(                                -- 称号・特典
+  id INTEGER PK, user_id INTEGER NOT NULL REFERENCES users,
+  kind TEXT NOT NULL CHECK(kind IN ('stamp','route')),
+  spot_id INTEGER NULL, route_id INTEGER NULL,
+  stage INTEGER NULL, year_month TEXT NULL,
+  title TEXT NOT NULL, coupon TEXT NOT NULL,
+  used_at TEXT NULL,                    -- 使用済みにした日時
+  created_at TEXT NOT NULL)
+```
+
+## 5. 設定ファイル（config/levels.json）
+
+```json
+{
+  "stampStages": [
+    { "visits": 1,  "name": "芽" },
+    { "visits": 2,  "name": "若葉" },
+    { "visits": 3,  "name": "つぼみ" },
+    { "visits": 5,  "name": "花" },
+    { "visits": 10, "name": "実り" }
+  ],
+  "appRanks": [
+    { "completions": 1,  "name": "旅人" },
+    { "completions": 2,  "name": "顔なじみ" },
+    { "completions": 3,  "name": "常連" },
+    { "completions": 5,  "name": "名誉町民" },
+    { "completions": 10, "name": "N西の殿堂" }
+  ]
+}
+```
+- 回数・名前は変更可能。起動時に読み込み、昇順・正の整数であることを検証する（不正なら起動を止めて理由を表示）。
+- 名前は仮案。
+
+## 6. 主要ロジック
+
+### 6.1 来訪記録（POST /api/checkin）
+1. `code` からスポットを特定（見つからなければ 404「QR コードが正しくありません」）。
+2. 実効日付で `visits` に追加。UNIQUE 違反なら「今日はすでに記録済みです」を返す（409）。
+3. そのスポットの来訪回数を数え、スタンプ段階を計算。**段階が上がったら（初回来訪で段階 1 になったときを含む）**再訪ボーナス（称号＝段階名、特典＝スポットの `revisit_coupon`）を `rewards` に追加。
+4. そのスポットを含む各ルートについて、**実効日付の年月内**に全スポットを訪問済みか判定。済みで、その年月の完了がなければ `route_completions` と回遊ボーナスを追加。
+5. ルート完了の合計からアプリ段階を再計算。段階が上がったら演出用のフラグを返す。
+6. 2〜5 は 1 つのトランザクションで実行する。
+7. 応答：スタンプ段階、新しく得た報酬、ルート完了、アプリ段階の変化（画面の演出に使う）。
+
+### 6.2 スタンプ段階
+- 段階 = 来訪回数が `stampStages[i].visits` 以上となる最大の i+1（0〜5）。
+
+### 6.3 アプリ段階（豪華化）
+- 段階 = ルート完了の合計が `appRanks[i].completions` 以上となる最大の i+1（0〜5）。
+- `<body data-rank="0〜5">` で見た目を切り替える（色、金の装飾、背景、見出しの飾り）。
+- 言葉も段階で変える（例：あいさつ文「ようこそ」→「おかえりなさい」→「N西があなたを待っていました」）。
+
+### 6.4 「次やりたい」のお知らせ
+- ホームを開いたとき、実効日付の月と一致し、未達成の「次やりたい」があれば、季節のバナーとポップアップで表示する。
+- ポップアップは同じ日・同じ内容で 1 回だけ出す（端末内保存で制御）。
+
+## 7. 画面
+
+| # | 画面 | 主な内容 | 要件 |
+|---|---|---|---|
+| 1 | ログイン・新規登録 | メールアドレス、パスワード、ニックネーム | F-01 |
+| 2 | ホーム | 季節のバナー、次やりたいのお知らせ、アプリ段階、来訪ボタン | F-04, F-09 |
+| 3 | 季節の楽しみ | 月で絞り込み、季節限定の表示、「次やりたい」に保存 | F-02, F-04 |
+| 4 | スポット詳細 | 説明、季節の楽しみ、自分のスタンプ段階 | F-02, F-06 |
+| 5 | 来訪記録 | QR 読み取り、コード入力、デモ用ボタン（スポット選択） | F-05 |
+| 6 | 回遊ルート | ルート一覧、今月の進み具合（訪問済み／未訪問）、完了回数 | F-08 |
+| 7 | マイパスポート | スタンプ一覧、称号、特典（使用済みにする）、来訪歴、次やりたい | F-10 |
+| 8 | デモ設定 | 実効日付の変更（月ボタン、翌日へ、今日に戻す、日付指定）。月ボタンは今の月より前を選ぶと翌年になる（時間を戻さない） | F-11 |
+| 9 | 事業者画面（認証なし） | 事業者を選択、季節の楽しみの登録・削除、スポットの QR 表示・印刷 | F-03 |
+
+- 画面下部にタブ（ホーム／季節／来訪／ルート／パスポート）。
+- 事業者画面とデモ設定はメニューから開く。
+
+## 8. API
+
+| メソッド | パス | 認証 | 内容 |
+|---|---|---|---|
+| POST | /api/auth/register | 不要 | 新規登録（登録後ログイン状態） |
+| POST | /api/auth/login | 不要 | ログイン |
+| POST | /api/auth/logout | 要 | ログアウト |
+| GET | /api/me | 要 | 利用者情報、実効日付、アプリ段階 |
+| PUT | /api/me/demo-date | 要 | デモ用日付の設定・解除 |
+| GET | /api/seasonal?month= | 要 | 季節の楽しみ一覧 |
+| GET | /api/spots, /api/spots/:id | 要 | スポット一覧・詳細（自分のスタンプ段階つき） |
+| GET | /api/routes | 要 | ルート一覧と今月の進み具合 |
+| GET/POST | /api/wishes | 要 | 次やりたいの一覧・追加 |
+| PATCH/DELETE | /api/wishes/:id | 要 | 達成にする・削除（本人のもののみ） |
+| POST | /api/checkin | 要 | 来訪記録（6.1） |
+| GET | /api/checkin/demo-spots | 要 | デモ用チェックインのスポット一覧 |
+| GET | /api/passport | 要 | スタンプ、報酬、来訪歴 |
+| POST | /api/rewards/:id/use | 要 | 特典を使用済みにする（本人のもののみ） |
+| GET | /api/biz/businesses | 不要（デモ） | 事業者一覧 |
+| GET/POST | /api/biz/:id/items | 不要（デモ） | 季節の楽しみの一覧・登録 |
+| DELETE | /api/biz/:id/items/:itemId | 不要（デモ） | 季節の楽しみの削除 |
+| GET | /api/biz/:id/spots | 不要（デモ） | 自店スポットとコード（QR 表示用） |
+
+## 9. 入力値検証
+
+| 項目 | ルール |
+|---|---|
+| メールアドレス | 形式チェック、254 文字以内、小文字に正規化 |
+| パスワード | 8〜72 文字 |
+| ニックネーム | 1〜20 文字 |
+| 季節の楽しみ | タイトル 1〜50 文字、説明 0〜300 文字、月 1〜12 |
+| 次やりたいのメモ | 0〜200 文字 |
+| 位置情報 | 緯度 -90〜90、経度 -180〜180、それ以外は「不明」扱い |
+| デモ用日付 | `YYYY-MM-DD` の実在する日付、または null |
+| ID | 正の整数 |
+
+- サーバー側で必ず検証する（画面側の検証は補助）。
+
+## 10. セキュリティ
+
+| 観点 | 対策 |
+|---|---|
+| パスワード | `crypto.scrypt` ＋ランダムなソルトでハッシュ化。照合は `timingSafeEqual` |
+| セッション | 32 バイトの乱数トークン。DB にはハッシュ値だけ保存。Cookie は HttpOnly・SameSite=Strict。有効期限 7 日 |
+| ログイン失敗 | 「メールアドレスまたはパスワードが違います」と共通の文言にする |
+| CSRF | SameSite=Strict に加え、変更系 API は `Content-Type: application/json` と Origin の一致を必須にする |
+| XSS | 画面への表示は `textContent` を使い、`innerHTML` に利用者の入力を入れない。CSP ヘッダー（`default-src 'self'`） |
+| SQL インジェクション | すべてプレースホルダ付きの SQL |
+| パストラバーサル | 静的配信は `public/` 配下に限定し、正規化後のパスを検証 |
+| 他人のデータ | 次やりたい・特典の更新は `user_id` が本人か必ず確認 |
+| エラー情報 | 利用者には一般的な文言だけ返し、詳細はサーバーのログに出す |
+| リクエスト本文 | 上限 10KB |
+| 事業者画面 | 認証なしのデモ機能であることを画面に明示する |
+| 機密情報 | DB ファイル・`Password.txt.txt` は `.gitignore` に入れる |
+
+## 11. 初期データ
+
+- `scripts/make-seed.js` で、サンプルデータ「12_スタンプ獲得履歴.csv」の「スポット名」列の値だけを取り込む（重複を除く）。値の件数や分布は分析しない。
+- 事業者、説明、座標、コード、特典、ルート（3〜4 スポットずつ）、季節の楽しみ（各月）は**架空**で作る。
+- デモ用の利用者を 1 人用意する（架空のメールアドレス。パスワードは `data/seed.json` に記録し、画面には出さない）。
+- 初回起動時に DB が空なら投入する。`npm run reset` で DB を作り直せる。
+
+## 12. エラー・異常系
+
+| 状況 | 対応 |
+|---|---|
+| QR が読めない／不正なコード | 「QR コードが正しくありません」、コード入力へ誘導 |
+| 同日の 2 回目 | 「今日はすでに記録済みです。また別の日に！」 |
+| カメラの許可がない／カメラがない | コード入力とデモ用ボタンを表示 |
+| 位置情報が取れない | 「位置不明」で記録を続ける |
+| セッション切れ | ログイン画面へ戻す |
+| サーバーエラー | 「時間をおいてもう一度お試しください」 |
+
+## 13. テスト方針
+
+- **自動テスト（node:test）**
+  - ロジック：スタンプ段階、アプリ段階、同日 2 回目の拒否、同月内でのルート完了、月 1 回の制限、月をまたいだら完了しないこと、設定ファイルの検証。
+  - API：登録・ログイン・ログアウト、未ログインでの拒否、他人のデータを更新できないこと、入力値検証、来訪記録からボーナス付与までの流れ。
+  - DB はテストごとにメモリ上に作る。
+- **画面の確認**：PC ブラウザのスマホ表示で、要件定義書 7 章のデモシナリオを通しで実施する。
+- テストしていないものは「完成」と報告しない。
+
+## 14. 実装の順番（マストから）
+
+1. 基盤：サーバー、静的配信、DB、設定ファイル、初期データ
+2. 認証（F-01）
+3. 来訪記録（コード入力・デモ用ボタン）、スタンプ成長、再訪ボーナス（F-05〜07）
+4. 回遊判定、回遊ボーナス、アプリの豪華化（F-08, F-09）
+5. 季節の楽しみ、次やりたい、お知らせ、デモ用日付（F-02, F-04, F-11）
+6. マイパスポート、特典の使用済み（F-10）
+7. 事業者画面と QR 表示（F-03）
+8. カメラでの QR 読み取り（F-05）
+9. 見た目の仕上げ、デモシナリオの通し確認
+10. （優先度：低）事業者向け簡易画面（F-12）
+
+各段階でテストし、通ったら安定版として保存（コミット）する。
