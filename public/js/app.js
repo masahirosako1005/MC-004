@@ -151,7 +151,9 @@ async function renderHome() {
   await refreshMe();
   const month = currentMonth();
   const s = season(month);
-  const [wishes, seasonal, routes] = await Promise.all([api('GET', '/api/wishes'), api('GET', '/api/seasonal'), api('GET', '/api/routes')]);
+  const [wishes, seasonal, routes, notices] = await Promise.all([
+    api('GET', '/api/wishes'), api('GET', '/api/seasonal'), api('GET', '/api/routes'), api('GET', '/api/notices'),
+  ]);
   const due = wishes.filter((w) => !w.done && w.month === month);
 
   const rankBox = h('section', { class: 'card rank-card' },
@@ -187,9 +189,19 @@ async function renderHome() {
       : emptyNote('今月の季節のイベントはまだ登録されていません'),
     h('a', { class: 'btn btn-ghost btn-block', href: '#/events' }, 'すべて見る'));
 
+  // お店からのお知らせ（自分が保存中のイベントへ）
+  const shopNotices = notices.length
+    ? h('section', { class: 'card highlight' },
+      h('h2', {}, '📣 お店からのお知らせ'),
+      notices.map((n) => h('div', { class: 'shop-notice' },
+        h('div', { class: 'item-head' }, h('span', { class: 'badge' }, `${n.month}月`), h('a', { href: `#/spot/${n.spotId}` }, n.title)),
+        h('div', {}, n.message),
+        h('div', { class: 'small muted' }, `${n.businessName}・${new Date(n.createdAt).toLocaleDateString('ja-JP')}`))))
+    : null;
+
   view.replaceChildren(...[
     h('p', { class: 'greeting' }, GREETINGS[me.rank](me.nickname)),
-    banner, rankBox, dueList,
+    banner, shopNotices, rankBox, dueList,
     routeSection(routes),
     picks].filter(Boolean));
 

@@ -46,9 +46,11 @@ function monthsFrom(startYm, endDate) {
   return out;
 }
 const MONTHS = monthsFrom(START_YM, END);
-// 利用が少しずつ伸びている想定（古い月 0.5 → 最新の月 1.5）
-const GROWTH = new Map(MONTHS.map((ym, i) => [ym, 0.5 + (i / (MONTHS.length - 1))]));
+// 利用がゆるやかに伸びている想定（古い月 0.85 → 最新の月 1.15）
+const GROWTH = new Map(MONTHS.map((ym, i) => [ym, 0.85 + 0.3 * (i / (MONTHS.length - 1))]));
 const monthWeight = (ym) => MONTH_W[Number(ym.slice(5, 7))] * GROWTH.get(ym);
+// 期間の前から使っている利用者の割合（最初の月に登録済みとして扱う）
+const EXISTING_RATE = 0.6;
 const daysIn = (ym) => { const [y, m] = ym.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); };
 const lastDay = (ym) => (ym === END.slice(0, 7) ? Number(END.slice(8, 10)) : daysIn(ym));
 
@@ -103,13 +105,13 @@ function build(seed, sample) {
   function activeMonths(fromDate) {
     return MONTHS.filter((ym) => ym >= fromDate.slice(0, 7));
   }
-  function simulate(userId, regDate, nVisits) {
+  function simulate(userId, regDate, nVisits, existing) {
     const favorites = Array.from({ length: int(1, 3) }, () => pick(spots));
     const months = activeMonths(regDate);
-    // 初回来訪は登録の月
+    // 新しく登録した人の初回来訪は登録の月。以前からの利用者はどの月から来てもよい
     const firstYm = regDate.slice(0, 7);
-    addVisit(userId, chooseSpot(favorites, firstYm), randomDay(firstYm, Number(regDate.slice(8, 10))));
-    for (let k = 1; k < nVisits; k++) {
+    if (!existing) addVisit(userId, chooseSpot(favorites, firstYm), randomDay(firstYm, Number(regDate.slice(8, 10))));
+    for (let k = existing ? 0 : 1; k < nVisits; k++) {
       const ym = weighted(months, monthWeight);
       addVisit(userId, chooseSpot(favorites, ym), randomDay(ym, ym === firstYm ? Number(regDate.slice(8, 10)) : 1));
     }
@@ -141,8 +143,9 @@ function build(seed, sample) {
   // 1) 架空の新しい利用者：登録月は 2 年間に散らばる（最近ほど多い）
   for (let n = 1; n <= NEW_USERS; n++) {
     const id = ID_BASE + n;
-    const ym = weighted(MONTHS, monthWeight);
-    const regDate = randomDay(ym);
+    // 6 割は期間の前からの利用者（期間の初日に登録済みとして扱い、来訪は全期間に散らばる）、残りは月ごとに新しく登録
+    const existing = rand() < EXISTING_RATE;
+    const regDate = existing ? `${START_YM}-01` : randomDay(weighted(MONTHS, (x) => MONTH_W[Number(x.slice(5, 7))]));
     if (!regDate) continue;
     users.push({
       id, name: `旅人${n}`,
@@ -154,7 +157,7 @@ function build(seed, sample) {
     const type = rand();
     // 一度きり 40%／ときどき（2〜5 回）40%／常連（6〜15 回）20%
     const nVisits = type < 0.4 ? 1 : type < 0.8 ? int(2, 5) : int(6, 15);
-    simulate(id, regDate, nVisits);
+    simulate(id, regDate, nVisits, existing);
   }
 
   // 2) サンプルデータの利用者：半数が登録後に再訪する（登録日より前の来訪は作らない）

@@ -8,6 +8,7 @@ const { effectiveDate, isValidDate, yearMonth, monthOf } = require('./logic/date
 const { stampStage, appRank } = require('./logic/levels');
 const { checkin, routeProgress, completionCount } = require('./logic/progress');
 const { resolvePeriod, dashboard, itemStats } = require('./logic/analytics');
+const { insights } = require('./logic/insights');
 
 function meInfo(ctx, user) {
   const { db, levels, now } = ctx;
@@ -266,7 +267,50 @@ const handlers = {
   async bizDashboard(ctx, { params, query }) {
     const bid = bizId(ctx, params.id);
     const period = resolvePeriod(query.get('from') || '', query.get('to') || '', ctx.now());
-    return { body: dashboard(ctx.db, ctx.levels, bid, period) };
+    return { body: { ...dashboard(ctx.db, ctx.levels, bid, period), insights: insights(ctx.db, ctx.levels, bid, period, ctx.now()) } };
+  },
+
+  // ---------- 保存した人へのお知らせ（F-15） ----------
+  async bizAddNotice(ctx, { params, body }) {
+    const bid = bizId(ctx, params.id);
+    const itemId = v.id(body.itemId, 'イベント');
+    const message = v.str(body.message, { min: 1, max: 100, label: 'お知らせ' });
+    const item = ctx.db.prepare(
+      'SELECT i.id FROM seasonal_items i JOIN spots s ON s.id = i.spot_id WHERE i.id = ? AND s.business_id = ?',
+    ).get(itemId, bid);
+    if (!item) throw v.bad('この事業者のイベントを選んでください');
+    ctx.db.prepare('INSERT INTO biz_notices(business_id, seasonal_item_id, message, created_at) VALUES (?, ?, ?, ?)')
+      .run(bid, itemId, message, nowIso());
+    const { c } = ctx.db.prepare('SELECT COUNT(DISTINCT user_id) AS c FROM wishes WHERE seasonal_item_id = ? AND done_at IS NULL').get(itemId);
+    return { status: 201, body: { recipients: c } };
+  },
+
+  async bizNotices(ctx, { params }) {
+    const bid = bizId(ctx, params.id);
+    const rows = ctx.db.prepare(
+      `SELECT n.id, n.message, n.created_at, i.title, i.month,
+         (SELECT COUNT(DISTINCT w.user_id) FROM wishes w WHERE w.seasonal_item_id = n.seasonal_item_id AND w.done_at IS NULL) AS recipients
+       FROM biz_notices n JOIN seasonal_items i ON i.id = n.seasonal_item_id
+       WHERE n.business_id = ? ORDER BY n.id DESC LIMIT 20`,
+    ).all(bid);
+    return { body: rows.map((r) => ({ id: r.id, message: r.message, createdAt: r.created_at, title: r.title, month: r.month, recipients: r.recipients })) };
+  },
+
+  async myNotices(ctx, { user }) {
+    const since = new Date(ctx.now().getTime() - 90 * 864e5).toISOString();
+    const rows = ctx.db.prepare(
+      `SELECT n.id, n.message, n.created_at, i.title, i.month, s.id AS spot_id, s.name AS spot_name, b.name AS business_name
+       FROM biz_notices n JOIN seasonal_items i ON i.id = n.seasonal_item_id JOIN spots s ON s.id = i.spot_id
+       JOIN businesses b ON b.id = n.business_id
+       WHERE n.created_at >= ? AND EXISTS(SELECT 1 FROM wishes w WHERE w.user_id = ? AND w.seasonal_item_id = n.seasonal_item_id AND w.done_at IS NULL)
+       ORDER BY n.id DESC LIMIT 5`,
+    ).all(since, user.id);
+    return {
+      body: rows.map((r) => ({
+        id: r.id, message: r.message, createdAt: r.created_at, title: r.title, month: r.month,
+        spotId: r.spot_id, spotName: r.spot_name, businessName: r.business_name,
+      })),
+    };
   },
 
   async bizAddItem(ctx, { params, body }) {
@@ -334,6 +378,9 @@ const ROUTES = [
   ['DELETE', '/api/biz/:id/items/:itemId', 'bizDeleteItem', false],
   ['GET', '/api/biz/:id/spots', 'bizSpots', false],
   ['GET', '/api/biz/:id/dashboard', 'bizDashboard', false],
+  ['GET', '/api/biz/:id/notices', 'bizNotices', false],
+  ['POST', '/api/biz/:id/notices', 'bizAddNotice', false],
+  ['GET', '/api/notices', 'myNotices', true],
 ].map(([method, pattern, name, needAuth]) => {
   const keys = [];
   const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '$');

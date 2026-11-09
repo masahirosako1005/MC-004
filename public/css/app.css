@@ -400,3 +400,65 @@ body[data-rank="5"] .date-chip.is-demo { background: #3a2f10; border-color: var(
 .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
 .sw-a { background: var(--accent); }
 .sw-b { background: var(--primary); }
+
+/* ---------- 誘致を促進するための分析（設計書 16 章） ---------- */
+.toc { position: sticky; top: 64px; z-index: 10; display: flex; gap: 6px; overflow-x: auto; padding: 8px 0; margin: 4px 0; background: var(--bg); }
+.toc .chip { min-height: 34px; font-size: .82rem; }
+
+.insight-cards { display: grid; gap: 10px; }
+.insight { display: flex; gap: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); border-left-width: 5px; background: var(--surface); }
+.insight h3 { font-size: .95rem; margin: 0 0 4px; }
+.insight p { font-size: .85rem; margin: 0 0 8px; color: var(--text); }
+.insight-icon { font-size: 1.5rem; line-height: 1.2; }
+.insight-chance { border-left-color: var(--accent); }
+.insight-warn { border-left-color: #c0533d; }
+.insight-idea { border-left-color: var(--primary); }
+.insight-good { border-left-color: var(--ok); }
+
+.forecast { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+
+.funnels { display: grid; gap: 12px; }
+.funnel { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.funnel-title { font-weight: 700; font-size: .9rem; margin-bottom: 6px; }
+.funnel-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.funnel-steps li { display: grid; grid-template-columns: 4.5em 1fr 6.5em; align-items: center; gap: 6px; font-size: .8rem; }
+.funnel-track { height: 12px; background: var(--bg); border-radius: 4px; overflow: hidden; }
+.funnel-fill { height: 100%; background: var(--primary); border-radius: 0 4px 4px 0; }
+.funnel-val { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.funnel-val small { color: var(--muted); }
+
+.cal { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.cal-cell {
+  --heat: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 8px; min-height: 64px;
+  border-radius: 10px; border: 1px solid var(--line); font: inherit; cursor: pointer; text-align: left; color: var(--text);
+  background: color-mix(in srgb, var(--primary) calc(var(--heat) * 55%), var(--surface));
+}
+.cal-cell.no-event { border-style: dashed; }
+.cal-cell.has-event { border-color: var(--accent); border-width: 2px; }
+.cal-m { font-weight: 700; font-size: .9rem; }
+.cal-v { font-size: .75rem; font-variant-numeric: tabular-nums; }
+.cal-e { font-size: .68rem; color: var(--muted); }
+.cal-cell.has-event .cal-e { color: var(--accent); font-weight: 700; }
+
+.heat { display: grid; gap: 2px; overflow-x: auto; }
+.heat-row { display: grid; grid-template-columns: 1.6em repeat(24, minmax(9px, 1fr)); gap: 2px; align-items: center; }
+.heat-wd { font-size: .72rem; color: var(--muted); }
+.heat-h { font-size: .6rem; color: var(--muted); text-align: left; }
+.heat-cell { --heat: 0; position: relative; height: 18px; border-radius: 3px; background: color-mix(in srgb, var(--primary) calc(var(--heat) * 100%), var(--bg)); outline: none; }
+.heat-cell:hover, .heat-cell:focus { box-shadow: 0 0 0 2px var(--accent); }
+
+.cmp { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.cmp-line { display: grid; grid-template-columns: 2.4em 1fr 3.6em; gap: 6px; align-items: center; font-size: .8rem; margin-top: 3px; }
+.cmp-who { color: var(--muted); }
+.cmp-v { text-align: right; font-variant-numeric: tabular-nums; }
+.cmp-fill { height: 100%; border-radius: 0 4px 4px 0; }
+.cmp-biz { background: var(--primary); }
+.cmp-region { background: color-mix(in srgb, var(--muted) 60%, var(--bg)); }
+.cmp-diff { font-size: .8rem; font-weight: 700; }
+.cmp-diff.up { color: var(--ok); }
+.cmp-diff.down { color: #c0533d; }
+
+/* 利用者ホーム：お店からのお知らせ */
+.shop-notice { border-left: 4px solid var(--accent); padding-left: 10px; margin: 8px 0; }
+.shop-notice .small { margin-top: 2px; }
+.card[id^="dash-"], #notice-card { scroll-margin-top: 120px; }

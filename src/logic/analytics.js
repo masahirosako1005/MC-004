@@ -195,4 +195,4 @@ function dashboard(db, levels, bizId, period) {
   };
 }
 
-module.exports = { resolvePeriod, dashboard, itemStats, addMonths };
+module.exports = { resolvePeriod, dashboard, itemStats, addMonths, groupCounts, bizSpotIds, inList, SMALL_GROUP };

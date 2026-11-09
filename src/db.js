@@ -76,6 +76,12 @@ function migrate(db) {
       id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       reward_name TEXT NOT NULL, prize_name TEXT NOT NULL, awarded_at TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS idx_visits_spot ON visits(spot_id, visit_date);
+    CREATE INDEX IF NOT EXISTS idx_visits_user_spot ON visits(user_id, spot_id, visit_date);
+    CREATE INDEX IF NOT EXISTS idx_wishes_item ON wishes(seasonal_item_id, user_id);
+    CREATE TABLE IF NOT EXISTS biz_notices(
+      id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id),
+      seasonal_item_id INTEGER NOT NULL REFERENCES seasonal_items(id) ON DELETE CASCADE,
+      message TEXT NOT NULL, created_at TEXT NOT NULL);
   `);
 }
 
