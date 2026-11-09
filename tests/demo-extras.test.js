@@ -9,7 +9,7 @@ const { applyDemoExtras } = require('../src/demoExtras');
 const { makeIllustration } = require('../src/logic/illustration');
 const { nextSteps } = require('../src/logic/userExtras');
 const { appRank } = require('../src/logic/levels');
-const { seed, LEVELS } = require('./helpers');
+const { seed, LEVELS, DEMO_PASSWORD } = require('./helpers');
 
 const DATA = path.join(__dirname, '..', 'data');
 const has = (f) => fs.existsSync(path.join(DATA, f));
@@ -23,7 +23,7 @@ test('イラスト：正しい PNG を作り、1MB 以下', () => {
 test('デモ用の追加データ：一度だけ投入され、デモ利用者に履歴・思い出・お知らせがそろう',
   { skip: !(has('demo-extras.json') && has('sample-activity.json') && has('demo-activity.json')) }, () => {
     const db = openDb(':memory:');
-    seedIfEmpty(db, seed);
+    seedIfEmpty(db, seed, { demoPassword: DEMO_PASSWORD });
     for (const f of ['sample-activity.json', 'demo-activity.json']) importActivityIfMissing(db, JSON.parse(fs.readFileSync(path.join(DATA, f), 'utf8')));
     const now = new Date('2026-11-09T03:00:00Z');
     generateImportedRewards(db, LEVELS, now);

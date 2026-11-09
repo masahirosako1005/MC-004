@@ -1,0 +1,6 @@
+{
+  "demoMode": true,
+  "loginLimit": { "windowMinutes": 10, "maxAttempts": 10 },
+  "maxSessionsPerUser": 5,
+  "welcomeBackDays": 180
+}

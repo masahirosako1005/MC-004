@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS route_completions(
   UNIQUE(user_id, route_id, year_month));
 CREATE TABLE IF NOT EXISTS rewards(
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL CHECK(kind IN ('stamp','route','event','season')),
+  kind TEXT NOT NULL CHECK(kind IN ('stamp','route','event','season','early','welcome')),
   spot_id INTEGER NULL, route_id INTEGER NULL, stage INTEGER NULL, year_month TEXT NULL,
   title TEXT NOT NULL, coupon TEXT NOT NULL, used_at TEXT NULL, created_at TEXT NOT NULL,
   item_id INTEGER NULL);
@@ -81,12 +81,21 @@ function migrate(db) {
     CREATE INDEX IF NOT EXISTS idx_wishes_item ON wishes(seasonal_item_id, user_id);
   `);
 
+  // 事業者：アクセスコード（S3）・おかえり特典（R10）
+  const bizCols = new Set(db.prepare('PRAGMA table_info(businesses)').all().map((c) => c.name));
+  if (!bizCols.has('access_code')) db.exec('ALTER TABLE businesses ADD COLUMN access_code TEXT NULL');
+  if (!bizCols.has('welcome_back_coupon')) db.exec('ALTER TABLE businesses ADD COLUMN welcome_back_coupon TEXT NULL');
+  // 次やりたい：来訪予定日（R1）
+  const wishCols = new Set(db.prepare('PRAGMA table_info(wishes)').all().map((c) => c.name));
+  if (!wishCols.has('planned_date')) db.exec('ALTER TABLE wishes ADD COLUMN planned_date TEXT NULL');
+
   // 季節のイベントに列を追加（設計書 17.1）
   const itemCols = new Set(db.prepare('PRAGMA table_info(seasonal_items)').all().map((c) => c.name));
   const itemAdd = [
     ['start_date', 'TEXT NULL'], ['end_date', 'TEXT NULL'], ['start_time', 'TEXT NULL'], ['end_time', 'TEXT NULL'],
     ['category', 'TEXT NULL'], ['event_coupon', 'TEXT NULL'], ['image', 'TEXT NULL'],
     ['partner_spot_id', 'INTEGER NULL'], ['partner_status', 'TEXT NULL'], ['updated_at', 'TEXT NULL'],
+    ['early_coupon', 'TEXT NULL'],
   ];
   for (const [name, type] of itemAdd) {
     if (!itemCols.has(name)) db.exec(`ALTER TABLE seasonal_items ADD COLUMN ${name} ${type}`);
@@ -94,11 +103,11 @@ function migrate(db) {
 
   // rewards：kind に 'event'（17 章）・'season'（18 章）、item_id を追加（CHECK は変えられないので表を作り直す）
   const rewardsSql = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'rewards'").get().sql;
-  if (!rewardsSql.includes("'season'")) {
+  if (!rewardsSql.includes("'welcome'")) {
     const base = 'id, user_id, kind, spot_id, route_id, stage, year_month, title, coupon, used_at, created_at';
     rebuild(db, 'rewards', `CREATE TABLE rewards(
       id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      kind TEXT NOT NULL CHECK(kind IN ('stamp','route','event','season')),
+      kind TEXT NOT NULL CHECK(kind IN ('stamp','route','event','season','early','welcome')),
       spot_id INTEGER NULL, route_id INTEGER NULL, stage INTEGER NULL, year_month TEXT NULL,
       title TEXT NOT NULL, coupon TEXT NOT NULL, used_at TEXT NULL, created_at TEXT NOT NULL,
       item_id INTEGER NULL)`,
@@ -246,13 +255,15 @@ function tx(db, fn) {
 const nowIso = () => new Date().toISOString();
 
 /** spots が空のときだけ初期データを入れる */
-function seedIfEmpty(db, seed) {
+function seedIfEmpty(db, seed, { demoPassword } = {}) {
   const { c } = db.prepare('SELECT COUNT(*) AS c FROM spots').get();
   if (c > 0) return false;
   tx(db, () => {
     const now = nowIso();
     const insB = db.prepare('INSERT INTO businesses(id, name, description) VALUES (?, ?, ?)');
     for (const b of seed.businesses) insB.run(b.id, b.name, b.description);
+    const updCode = db.prepare('UPDATE businesses SET access_code = ? WHERE id = ?');
+    for (const b of seed.businesses) if (b.accessCode) updCode.run(String(b.accessCode), b.id);
     const insS = db.prepare('INSERT INTO spots(id, name, business_id, description, lat, lng, code, revisit_coupon) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
     for (const s of seed.spots) insS.run(s.id, s.name, s.businessId, s.description, s.lat, s.lng, s.code, s.revisitCoupon);
     const insR = db.prepare('INSERT INTO routes(id, name, description, route_coupon) VALUES (?, ?, ?, ?)');
@@ -263,8 +274,8 @@ function seedIfEmpty(db, seed) {
     }
     const insI = db.prepare('INSERT INTO seasonal_items(spot_id, month, title, description, is_limited, created_at) VALUES (?, ?, ?, ?, ?, ?)');
     for (const i of seed.seasonalItems) insI.run(i.spotId, i.month, i.title, i.description, i.isLimited ? 1 : 0, now);
-    if (seed.demoUser) {
-      const u = seed.demoUser;
+    if (seed.demoUser && (demoPassword || seed.demoUser.password)) {
+      const u = { ...seed.demoUser, password: demoPassword || seed.demoUser.password };
       db.prepare('INSERT INTO users(email, password_hash, nickname, created_at) VALUES (?, ?, ?, ?)')
         .run(u.email.toLowerCase(), hashPassword(u.password), u.nickname, now);
     }

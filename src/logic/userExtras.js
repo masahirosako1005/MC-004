@@ -60,6 +60,22 @@ function nextSteps(db, levels, user, date) {
     });
   }
 
+  // ①' 来訪予定日（R1）：予定が近い順に 1 件（過ぎた予定も 7 日以内なら出す）
+  const planned = db.prepare(
+    `SELECT w.planned_date, w.spot_id, s.name AS spot_name, i.title FROM wishes w JOIN spots s ON s.id = w.spot_id
+     LEFT JOIN seasonal_items i ON i.id = w.seasonal_item_id
+     WHERE w.user_id = ? AND w.done_at IS NULL AND w.planned_date IS NOT NULL ORDER BY w.planned_date LIMIT 5`,
+  ).all(user.id).filter((w) => daysBetween(date, w.planned_date) >= -7);
+  if (planned.length) {
+    const w = planned[0];
+    const d = daysBetween(date, w.planned_date);
+    out.push({
+      score: 95, icon: '📆', link: `#/spot/${w.spot_id}`,
+      title: d > 0 ? `N西まで、あと ${d} 日` : d === 0 ? '今日は N西へ行く日です' : `予定日から ${-d} 日たちました`,
+      body: `${w.spot_name}で「${w.title || '次やりたい'}」。${d > 0 ? '楽しみにお待ちください。' : d === 0 ? '来訪を記録して、思い出を残しましょう。' : '予定を変えるときは、パスポートの「次やりたい」から。'}`,
+    });
+  }
+
   // ② 保存したイベントが開催中／まもなく開始
   const wishes = db.prepare(
     `SELECT i.id, i.title, i.month, i.start_date, i.end_date, i.spot_id, s.name AS spot_name FROM wishes w
@@ -173,4 +189,23 @@ function review(db, levels, userId, year) {
   };
 }
 
-module.exports = { seasonOf, seasonsBySpot, rewardExpiry, confirmCode, nextSteps, review, SEASONS, SEASON_LABEL, REWARD_VALID_MONTHS };
+/** 1 年前（と 2 年前）の今日の前後 3 日の来訪（R8） */
+function anniversary(db, userId, date) {
+  const out = [];
+  for (const years of [1, 2]) {
+    const [y, m, d] = date.split('-').map(Number);
+    const center = new Date(Date.UTC(y - years, m - 1, d));
+    const c = center.toISOString().slice(0, 10);
+    const from = new Date(center.getTime() - 3 * 864e5).toISOString().slice(0, 10);
+    const to = new Date(center.getTime() + 3 * 864e5).toISOString().slice(0, 10);
+    const rows = db.prepare(
+      `SELECT v.id, v.visit_date, v.spot_id, s.name AS spot_name, mm.memo, mm.image IS NOT NULL AS has_photo
+       FROM visits v JOIN spots s ON s.id = v.spot_id LEFT JOIN visit_memories mm ON mm.visit_id = v.id
+       WHERE v.user_id = ? AND v.visit_date BETWEEN ? AND ? ORDER BY ABS(julianday(v.visit_date) - julianday(?)) LIMIT 2`,
+    ).all(userId, from, to, c);
+    for (const r of rows) out.push({ yearsAgo: years, visitId: r.id, date: r.visit_date, spotId: r.spot_id, spotName: r.spot_name, memo: r.memo, hasPhoto: r.has_photo === 1 });
+  }
+  return out;
+}
+
+module.exports = { seasonOf, seasonsBySpot, rewardExpiry, confirmCode, nextSteps, review, anniversary, SEASONS, SEASON_LABEL, REWARD_VALID_MONTHS };

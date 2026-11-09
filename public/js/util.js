@@ -23,8 +23,16 @@ export class ApiError extends Error {
 }
 
 /** API 呼び出し。変更系は JSON で送る（CSRF 対策の条件） */
+/** 事業者コード（S3）：事業者 ID ごとに端末のセッション中だけ覚える */
+export const bizCode = {
+  get(id) { try { return sessionStorage.getItem(`bizCode:${id}`) || ''; } catch { return ''; } },
+  set(id, code) { try { if (code) sessionStorage.setItem(`bizCode:${id}`, code); else sessionStorage.removeItem(`bizCode:${id}`); } catch { /* 無視 */ } },
+};
+
 export async function api(method, path, body) {
   const opt = { method, headers: {}, credentials: 'same-origin' };
+  const bm = /^\/api\/biz\/(\d+)\//.exec(path);
+  if (bm) { const c = bizCode.get(bm[1]); if (c) opt.headers['X-Biz-Code'] = c; }
   if (method !== 'GET') {
     opt.headers['Content-Type'] = 'application/json';
     opt.body = JSON.stringify(body ?? {});

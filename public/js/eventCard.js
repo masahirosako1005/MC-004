@@ -36,6 +36,7 @@ export function eventCard(i, { footer = null, showSpot = true } = {}) {
     h('div', { class: 'item-when' }, `🗓 ${whenText(i)}`),
     i.description ? h('p', {}, i.description) : null,
     i.eventCoupon ? h('div', { class: 'item-coupon' }, `🎁 期間中に来訪すると：${i.eventCoupon}`) : null,
+    i.earlyCoupon ? h('div', { class: 'item-coupon item-early' }, `⭐ 「次やりたい」に保存して来訪すると：${i.earlyCoupon}`) : null,
     i.partner ? h('div', { class: 'item-partner' }, '🤝 連携：', h('a', { href: `#/spot/${i.partner.spotId}` }, i.partner.spotName)) : null,
     showSpot || footer ? h('div', { class: 'item-foot' },
       showSpot ? h('a', { href: `#/spot/${i.spotId}`, class: 'small' }, `📍 ${i.spotName || ''}`) : h('span', {}),

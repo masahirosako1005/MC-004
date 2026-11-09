@@ -17,9 +17,18 @@ const IMAGE_MAX = 1024 * 1024;
 const TARGETS = { savers: '保存した人', dormant: 'しばらく来ていない常連', near: 'あと1回で段階が上がる人', followers: 'フォロー中の人' };
 const followerCount = (db, bid) => db.prepare('SELECT COUNT(DISTINCT f.user_id) AS c FROM follows f JOIN spots s ON s.id = f.spot_id WHERE s.business_id = ?').get(bid).c;
 
-function bizId(ctx, raw) {
+function bizId(ctx, raw, headers) {
   const id = v.id(raw);
-  if (!ctx.db.prepare('SELECT 1 AS x FROM businesses WHERE id = ?').get(id)) throw new HttpError(404, '事業者が見つかりません');
+  const row = ctx.db.prepare('SELECT access_code FROM businesses WHERE id = ?').get(id);
+  if (!row) throw new HttpError(404, '事業者が見つかりません');
+  // 事業者コード（S3）：X-Biz-Code ヘッダーが一致したときだけ操作できる（利用者の認証とは別の、簡易な合言葉）
+  if (row.access_code) {
+    const given = String((headers && headers['x-biz-code']) || '');
+    const want = String(row.access_code);
+    const a = Buffer.from(given.padEnd(32, ' ').slice(0, 32));
+    const b = Buffer.from(want.padEnd(32, ' ').slice(0, 32));
+    if (given.length !== want.length || !crypto.timingSafeEqual(a, b)) throw new HttpError(401, '事業者コードが違います');
+  }
   return id;
 }
 
@@ -61,6 +70,7 @@ function itemInput(ctx, bid, body) {
     category = body.category;
   }
   const eventCoupon = v.str(body.eventCoupon, { max: 50, label: 'イベント特典' }) || null;
+  const earlyCoupon = v.str(body.earlyCoupon, { max: 50, label: '早期予約の特典' }) || null;
   let partnerSpotId = null;
   if (body.partnerSpotId !== undefined && body.partnerSpotId !== null && body.partnerSpotId !== '') {
     partnerSpotId = v.id(body.partnerSpotId, '連携先');
@@ -69,7 +79,7 @@ function itemInput(ctx, bid, body) {
   }
   return {
     spotId, month, title, description, isLimited: body.isLimited === true ? 1 : 0,
-    startDate, endDate, startTime, endTime, category, eventCoupon, partnerSpotId,
+    startDate, endDate, startTime, endTime, category, eventCoupon, earlyCoupon, partnerSpotId,
   };
 }
 
@@ -95,11 +105,29 @@ const jstLocalToIso = (s) => new Date(`${s}:00+09:00`).toISOString();
 
 const handlers = {
   async bizList(ctx) {
-    return { body: ctx.db.prepare('SELECT id, name FROM businesses ORDER BY id').all() };
+    // デモモードでは、入力の手間を省くためにコードのヒントも返す。本番（demoMode=false）では返さない
+    const demo = !ctx.appConfig || ctx.appConfig.demoMode !== false;
+    const rows = ctx.db.prepare('SELECT id, name, access_code FROM businesses ORDER BY id').all();
+    return { body: rows.map((b) => ({ id: b.id, name: b.name, needsCode: !!b.access_code, demoCode: demo ? b.access_code : undefined })) };
   },
 
-  async bizItems(ctx, { params }) {
-    const bid = bizId(ctx, params.id);
+  /** 事業者コードの確認（画面でコードを入力したときに使う） */
+  async bizVerify(ctx, { params, headers }) {
+    const bid = bizId(ctx, params.id, headers);
+    const b = ctx.db.prepare('SELECT welcome_back_coupon FROM businesses WHERE id = ?').get(bid);
+    return { body: { ok: true, welcomeBackCoupon: b.welcome_back_coupon } };
+  },
+
+  /** おかえり特典の設定（R10） */
+  async bizSetWelcome(ctx, { params, body, headers }) {
+    const bid = bizId(ctx, params.id, headers);
+    const coupon = v.str(body.coupon, { max: 50, label: 'おかえり特典' }) || null;
+    ctx.db.prepare('UPDATE businesses SET welcome_back_coupon = ? WHERE id = ?').run(coupon, bid);
+    return { body: { ok: true, welcomeBackCoupon: coupon } };
+  },
+
+  async bizItems(ctx, { params, headers }) {
+    const bid = bizId(ctx, params.id, headers);
     const rows = ctx.db.prepare(
       `SELECT ${ITEM_COLS}, s.name AS spot_name FROM seasonal_items i
        JOIN spots s ON s.id = i.spot_id WHERE s.business_id = ? ORDER BY i.month, i.id`,
@@ -115,36 +143,36 @@ const handlers = {
     };
   },
 
-  async bizAddItem(ctx, { params, body }) {
-    const bid = bizId(ctx, params.id);
+  async bizAddItem(ctx, { params, body, headers }) {
+    const bid = bizId(ctx, params.id, headers);
     const x = itemInput(ctx, bid, body);
     const now = nowIso();
     const r = ctx.db.prepare(
       `INSERT INTO seasonal_items(spot_id, month, title, description, is_limited, start_date, end_date, start_time, end_time,
-         category, event_coupon, partner_spot_id, partner_status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         category, event_coupon, early_coupon, partner_spot_id, partner_status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(x.spotId, x.month, x.title, x.description, x.isLimited, x.startDate, x.endDate, x.startTime, x.endTime,
-      x.category, x.eventCoupon, x.partnerSpotId, x.partnerSpotId ? 'pending' : null, now, now);
+      x.category, x.eventCoupon, x.earlyCoupon, x.partnerSpotId, x.partnerSpotId ? 'pending' : null, now, now);
     return { status: 201, body: { id: Number(r.lastInsertRowid) } };
   },
 
-  async bizUpdateItem(ctx, { params, body }) {
-    const bid = bizId(ctx, params.id);
+  async bizUpdateItem(ctx, { params, body, headers }) {
+    const bid = bizId(ctx, params.id, headers);
     const cur = ownItem(ctx, bid, params.itemId);
     const x = itemInput(ctx, bid, body);
     // 連携先を変えたら、あらためて承認を待つ
     const partnerStatus = !x.partnerSpotId ? null : (x.partnerSpotId === cur.partner_spot_id ? (cur.partner_status || 'pending') : 'pending');
     ctx.db.prepare(
       `UPDATE seasonal_items SET spot_id = ?, month = ?, title = ?, description = ?, is_limited = ?, start_date = ?, end_date = ?,
-         start_time = ?, end_time = ?, category = ?, event_coupon = ?, partner_spot_id = ?, partner_status = ?, updated_at = ?
+         start_time = ?, end_time = ?, category = ?, event_coupon = ?, early_coupon = ?, partner_spot_id = ?, partner_status = ?, updated_at = ?
        WHERE id = ?`,
     ).run(x.spotId, x.month, x.title, x.description, x.isLimited, x.startDate, x.endDate, x.startTime, x.endTime,
-      x.category, x.eventCoupon, x.partnerSpotId, partnerStatus, nowIso(), cur.id);
+      x.category, x.eventCoupon, x.earlyCoupon, x.partnerSpotId, partnerStatus, nowIso(), cur.id);
     return { body: { ok: true } };
   },
 
-  async bizDeleteItem(ctx, { params }) {
-    const bid = bizId(ctx, params.id);
+  async bizDeleteItem(ctx, { params, headers }) {
+    const bid = bizId(ctx, params.id, headers);
     const cur = ownItem(ctx, bid, params.itemId);
     ctx.db.prepare('DELETE FROM seasonal_items WHERE id = ?').run(cur.id);
     removeImageFile(ctx, cur.image);
@@ -152,8 +180,8 @@ const handlers = {
   },
 
   // ---------- 写真（設計書 17.4） ----------
-  async bizItemImage(ctx, { params, body }) {
-    const bid = bizId(ctx, params.id);
+  async bizItemImage(ctx, { params, body, headers }) {
+    const bid = bizId(ctx, params.id, headers);
     const cur = ownItem(ctx, bid, params.itemId);
     const m = typeof body.data === 'string' ? /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(body.data) : null;
     if (!m) throw v.bad('写真の形式が正しくありません（JPEG・PNG・WebP）');
@@ -169,21 +197,21 @@ const handlers = {
     return { status: 201, body: { image: `/uploads/${name}` } };
   },
 
-  async bizDeleteItemImage(ctx, { params }) {
-    const bid = bizId(ctx, params.id);
+  async bizDeleteItemImage(ctx, { params, headers }) {
+    const bid = bizId(ctx, params.id, headers);
     const cur = ownItem(ctx, bid, params.itemId);
     ctx.db.prepare('UPDATE seasonal_items SET image = NULL, updated_at = ? WHERE id = ?').run(nowIso(), cur.id);
     removeImageFile(ctx, cur.image);
     return { body: { ok: true } };
   },
 
-  async bizSpots(ctx, { params }) {
-    const bid = bizId(ctx, params.id);
+  async bizSpots(ctx, { params, headers }) {
+    const bid = bizId(ctx, params.id, headers);
     return { body: ctx.db.prepare('SELECT id, name, code FROM spots WHERE business_id = ? ORDER BY id').all(bid) };
   },
 
-  async bizDashboard(ctx, { params, query }) {
-    const bid = bizId(ctx, params.id);
+  async bizDashboard(ctx, { params, query, headers }) {
+    const bid = bizId(ctx, params.id, headers);
     const period = resolvePeriod(query.get('from') || '', query.get('to') || '', ctx.now());
     return {
       body: {
@@ -195,8 +223,8 @@ const handlers = {
   },
 
   // ---------- 入力しながらのアドバイス（F-16-9） ----------
-  async bizAdvice(ctx, { params, query }) {
-    const bid = bizId(ctx, params.id);
+  async bizAdvice(ctx, { params, query, headers }) {
+    const bid = bizId(ctx, params.id, headers);
     const month = v.month(query.get('month'));
     const ids = bizSpotIds(ctx.db, bid);
     const today = todayJst(ctx.now());
@@ -260,8 +288,8 @@ const handlers = {
   },
 
   // ---------- お知らせ（F-15・F-16-11・12） ----------
-  async bizNoticeTargets(ctx, { params, query }) {
-    const bid = bizId(ctx, params.id);
+  async bizNoticeTargets(ctx, { params, query, headers }) {
+    const bid = bizId(ctx, params.id, headers);
     const ids = bizSpotIds(ctx.db, bid);
     let savers = null;
     if (query.get('itemId')) {
@@ -278,8 +306,8 @@ const handlers = {
     };
   },
 
-  async bizAddNotice(ctx, { params, body }) {
-    const bid = bizId(ctx, params.id);
+  async bizAddNotice(ctx, { params, body, headers }) {
+    const bid = bizId(ctx, params.id, headers);
     const target = body.target === undefined ? 'savers' : body.target;
     if (!TARGETS[target]) throw v.bad('お知らせの対象を選んでください');
     const message = v.str(body.message, { min: 1, max: 100, label: 'お知らせ' });
@@ -332,11 +360,11 @@ const handlers = {
     return { status: 201, body: { id: noticeId, recipients, sendAt, scheduled: sendAt > now.toISOString() } };
   },
 
-  async bizNotices(ctx, { params }) {
-    const bid = bizId(ctx, params.id);
+  async bizNotices(ctx, { params, headers }) {
+    const bid = bizId(ctx, params.id, headers);
     const now = ctx.now().toISOString();
     const rows = ctx.db.prepare(
-      `SELECT n.id, n.target, n.message, n.send_at, n.created_at, i.title, i.month,
+      `SELECT n.id, n.target, n.message, n.send_at, n.created_at, n.seasonal_item_id, i.title, i.month,
          CASE WHEN n.target = 'savers'
            THEN (SELECT COUNT(DISTINCT w.user_id) FROM wishes w WHERE w.seasonal_item_id = n.seasonal_item_id AND w.done_at IS NULL)
            WHEN n.target = 'followers'
@@ -345,16 +373,32 @@ const handlers = {
        FROM biz_notices n LEFT JOIN seasonal_items i ON i.id = n.seasonal_item_id
        WHERE n.business_id = ? ORDER BY n.send_at DESC, n.id DESC LIMIT 30`,
     ).all(bid);
+    const ids = bizSpotIds(ctx.db, bid);
+    // 効果測定（R13）：送信後 60 日以内に自店スポットへ来訪した対象者の数
+    const effectOf = ctx.db.prepare(
+      `SELECT COUNT(DISTINCT v.user_id) AS c FROM visits v
+       WHERE v.spot_id IN (${inList(ids)}) AND v.visit_date >= ? AND v.visit_date <= ?
+         AND v.user_id IN (
+           SELECT user_id FROM biz_notice_recipients WHERE notice_id = ?
+           UNION SELECT w.user_id FROM wishes w WHERE ? = 'savers' AND w.seasonal_item_id = ?
+           UNION SELECT f.user_id FROM follows f JOIN spots fs ON fs.id = f.spot_id WHERE ? = 'followers' AND fs.business_id = ?)`,
+    );
     return {
-      body: rows.map((r) => ({
-        id: r.id, target: r.target, targetLabel: TARGETS[r.target], message: r.message, sendAt: r.send_at, createdAt: r.created_at,
-        title: r.title, month: r.month, recipients: r.recipients, scheduled: r.send_at > now,
-      })),
+      body: rows.map((r) => {
+        // 来訪日（実効日付）が、送信日から 60 日以内のもの
+        const sentDay = new Date(Date.parse(r.send_at) + 9 * 3600e3).toISOString().slice(0, 10);
+        const endDay = new Date(Date.parse(r.send_at) + 9 * 3600e3 + 60 * 864e5).toISOString().slice(0, 10);
+        const visitedAfter = r.send_at > now ? null : effectOf.get(...ids, sentDay, endDay, r.id, r.target, r.seasonal_item_id || 0, r.target, bid).c;
+        return {
+          id: r.id, target: r.target, targetLabel: TARGETS[r.target], message: r.message, sendAt: r.send_at, createdAt: r.created_at,
+          title: r.title, month: r.month, recipients: r.recipients, scheduled: r.send_at > now, visitedAfter,
+        };
+      }),
     };
   },
 
-  async bizCancelNotice(ctx, { params }) {
-    const bid = bizId(ctx, params.id);
+  async bizCancelNotice(ctx, { params, headers }) {
+    const bid = bizId(ctx, params.id, headers);
     const nid = v.id(params.noticeId);
     const n = ctx.db.prepare('SELECT send_at FROM biz_notices WHERE id = ? AND business_id = ?').get(nid, bid);
     if (!n) throw new HttpError(404, 'お知らせが見つかりません');
@@ -364,8 +408,8 @@ const handlers = {
   },
 
   // ---------- 連携イベント（F-16-13） ----------
-  async bizPartnerSpots(ctx, { params }) {
-    const bid = bizId(ctx, params.id);
+  async bizPartnerSpots(ctx, { params, headers }) {
+    const bid = bizId(ctx, params.id, headers);
     return {
       body: ctx.db.prepare(
         'SELECT s.id, s.name, b.name AS business_name FROM spots s JOIN businesses b ON b.id = s.business_id WHERE s.business_id <> ? ORDER BY s.id',
@@ -373,8 +417,8 @@ const handlers = {
     };
   },
 
-  async bizPartnerRequests(ctx, { params }) {
-    const bid = bizId(ctx, params.id);
+  async bizPartnerRequests(ctx, { params, headers }) {
+    const bid = bizId(ctx, params.id, headers);
     const rows = ctx.db.prepare(
       `SELECT ${ITEM_COLS}, s.name AS spot_name, b.name AS owner_name, ps.name AS partner_spot_name FROM seasonal_items i
        JOIN spots s ON s.id = i.spot_id JOIN businesses b ON b.id = s.business_id
@@ -390,8 +434,8 @@ const handlers = {
     };
   },
 
-  async bizAnswerPartner(ctx, { params, body }) {
-    const bid = bizId(ctx, params.id);
+  async bizAnswerPartner(ctx, { params, body, headers }) {
+    const bid = bizId(ctx, params.id, headers);
     const itemId = v.id(params.itemId);
     if (typeof body.approve !== 'boolean') throw v.bad('承認するかどうかを選んでください');
     const r = ctx.db.prepare(
@@ -428,6 +472,8 @@ function voiceOf(db, bid, period) {
 // [メソッド, パス, 処理, 認証が必要か, 本文の上限]
 const BIZ_ROUTES = [
   ['GET', '/api/biz/businesses', 'bizList'],
+  ['GET', '/api/biz/:id/verify', 'bizVerify'],
+  ['PUT', '/api/biz/:id/welcome', 'bizSetWelcome'],
   ['GET', '/api/biz/:id/items', 'bizItems'],
   ['POST', '/api/biz/:id/items', 'bizAddItem'],
   ['PUT', '/api/biz/:id/items/:itemId', 'bizUpdateItem'],

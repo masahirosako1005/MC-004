@@ -27,6 +27,7 @@ function applyRank() {
   const label = document.getElementById('rank-label');
   label.textContent = me.rank > 0 ? `${me.rankName}仕様` : 'はじめての旅';
   const chip = document.getElementById('date-chip');
+  chip.hidden = !me.demoMode; // デモ機能がオフなら日付の切り替えを出さない（S2）
   const [, m, d] = me.date.split('-').map(Number);
   chip.textContent = `${me.isDemoDate ? 'デモ ' : ''}${m}/${d}`;
   chip.classList.toggle('is-demo', me.isDemoDate);
@@ -173,9 +174,9 @@ async function renderHome() {
   await refreshMe();
   const month = currentMonth();
   const s = season(month);
-  const [wishes, seasonal, routes, notices, steps, mapData] = await Promise.all([
+  const [wishes, seasonal, routes, notices, steps, mapData, anniv] = await Promise.all([
     api('GET', '/api/wishes'), api('GET', '/api/seasonal'), api('GET', '/api/routes'), api('GET', '/api/notices'),
-    api('GET', '/api/next-steps'), api('GET', '/api/map'),
+    api('GET', '/api/next-steps'), api('GET', '/api/map'), api('GET', '/api/anniversary'),
   ]);
   const due = wishes.filter((w) => !w.done && w.month === month);
 
@@ -236,6 +237,7 @@ async function renderHome() {
     h('a', { class: 'btn btn-primary btn-block btn-big', href: '#/checkin' }, '来訪を記録する'),
     h('p', { class: 'greeting' }, GREETINGS[me.rank](me.nickname)),
     nextStepsCard(steps),
+    anniversaryCard(anniv),
     shopNotices, banner,
     routeSection(routes, mapData),
     rankBox, dueList,
@@ -255,6 +257,20 @@ async function renderHome() {
     }
   }
   maybeOnboarding();
+}
+
+// ---------------- ホーム：1 年前の今日（R8） ----------------
+function anniversaryCard(list) {
+  if (!list || !list.length) return null;
+  return h('section', { class: 'card anniv' },
+    h('h2', {}, '🕰 あのころの N西'),
+    list.map((v) => h('div', { class: 'anniv-item' },
+      v.hasPhoto ? h('img', { class: 'anniv-photo', src: `/api/visits/${v.visitId}/photo`, alt: '', loading: 'lazy' }) : null,
+      h('div', {},
+        h('div', { class: 'small muted' }, `${v.yearsAgo} 年前の ${fmtDate(v.date)}`),
+        h('a', { href: `#/spot/${v.spotId}`, class: 'anniv-spot' }, v.spotName),
+        v.memo ? h('p', { class: 'anniv-memo' }, v.memo) : h('p', { class: 'small muted' }, 'この日、ここにいました。'),
+        h('div', { class: 'small' }, '同じ季節に、また訪れてみませんか。')))));
 }
 
 // ---------------- ホーム：キービジュアル（スライド） ----------------
@@ -563,7 +579,7 @@ async function renderSpot(id) {
 
 // ---------------- 来訪記録 ----------------
 async function renderCheckin() {
-  const spots = await api('GET', '/api/checkin/demo-spots');
+  const spots = me.demoMode ? await api('GET', '/api/checkin/demo-spots') : [];
   const video = h('video', { class: 'qr-video', playsinline: true, muted: true, hidden: true });
   const camMsg = h('p', { class: 'small muted' }, 'スポットに掲示された QR コードを読み取ってください。');
   const camBtn = h('button', { type: 'button', class: 'btn btn-primary btn-block btn-big', hidden: true }, '📷 もう一度カメラで読み取る');
@@ -630,18 +646,18 @@ async function renderCheckin() {
     }
   }
 
-  view.replaceChildren(
+  view.replaceChildren(...[
     h('h1', { class: 'page-title' }, '来訪の記録'),
     h('section', { class: 'card' }, camMsg, h('div', { class: 'qr-frame' }, video), status, fallback, camBtn),
     h('section', { class: 'card' },
       h('h2', {}, 'カメラが使えないとき'),
       h('p', { class: 'small muted' }, 'QR コードの下に書かれたコードを入力してください。'),
       codeForm),
-    h('section', { class: 'card demo-box' },
+    me.demoMode ? h('section', { class: 'card demo-box' },
       h('h2', {}, 'デモ用'),
       h('p', { class: 'small muted' }, '現地にいなくても、スポットを選んで来訪を記録できます（デモ版のみ）。'),
-      h('div', { class: 'inline-form' }, demoSel, demoBtn)),
-    h('p', { class: 'small muted center' }, `記録される日付：${fmtDate(me.date)}${me.isDemoDate ? '（デモ用の日付）' : ''}`));
+      h('div', { class: 'inline-form' }, demoSel, demoBtn)) : null,
+    h('p', { class: 'small muted center' }, `記録される日付：${fmtDate(me.date)}${me.isDemoDate ? '（デモ用の日付）' : ''}`)].filter(Boolean));
   startCam();
 }
 
@@ -666,6 +682,14 @@ function celebrate(r) {
   if (r.rankUp) {
     parts.push(h('div', { class: 'rank-up' }, `✦ アプリが「${r.rankName}」仕様になりました ✦`));
   }
+  // 近くの次の一歩（R5）：同じルートで今月まだ訪れていないスポット
+  if (r.nextNearby && r.nextNearby.length) {
+    parts.push(h('div', { class: 'nearby' },
+      h('h3', {}, '🧭 ここから、次の一歩'),
+      h('ul', {}, r.nextNearby.map((n) => h('li', {},
+        h('a', { href: `#/spot/${n.id}`, onclick: closeModal }, n.name),
+        h('span', { class: 'small muted' }, ` ― 「${n.routeName}」はあと ${n.left} か所で今月制覇`))))));
+  }
   // 来訪の後の導線：思い出を残す・ひとこと（UI/UX の改善）
   const memoBtn = h('button', { type: 'button', class: 'btn btn-accent btn-block' }, '📷 思い出とひとことを残す');
   memoBtn.addEventListener('click', () => openMemoryEditor({ id: r.visitId, spotName: r.spot.name, date: r.visitDate }));
@@ -674,8 +698,8 @@ function celebrate(r) {
   openModal(...parts);
 }
 
-const KIND_LABEL = { route: '回遊ボーナス', event: 'イベント特典', season: '四季コンプリート', stamp: '再訪ボーナス' };
-const KIND_ICON = { route: '🧭', event: '🎐', season: '🍁', stamp: '🏅' };
+const KIND_LABEL = { route: '回遊ボーナス', event: 'イベント特典', season: '四季コンプリート', stamp: '再訪ボーナス', early: '早期予約の特典', welcome: 'おかえり特典' };
+const KIND_ICON = { route: '🧭', event: '🎐', season: '🍁', stamp: '🏅', early: '⭐', welcome: '🏠' };
 
 function couponTicket(w, extra) {
   const daysLeft = w.expiresAt && me ? Math.round((Date.parse(w.expiresAt) - Date.parse(me.date)) / 864e5) : null;
@@ -796,10 +820,20 @@ async function renderPassport(tabArg) {
           if (!confirm('この「次やりたい」を削除しますか？')) return;
           try { await api('DELETE', `/api/wishes/${w.id}`); renderPassport('wishes'); } catch (e) { toast(e.message, 'error'); }
         });
+        // 来訪予定日（R1）：決めるとホームにカウントダウンが出る
+        const planIn = h('input', { type: 'date', value: w.plannedDate || '', 'aria-label': '来訪予定日', class: 'plan-date' });
+        planIn.addEventListener('change', async () => {
+          try {
+            await api('PATCH', `/api/wishes/${w.id}`, { plannedDate: planIn.value || null });
+            toast(planIn.value ? `${fmtDate(planIn.value)} に行く予定にしました` : '予定日を外しました', 'success');
+          } catch (e) { toast(e.message, 'error'); }
+        });
         return h('li', { class: w.done ? 'done' : (w.month === currentMonth() ? 'now' : '') },
-          h('div', { class: 'item-head' }, h('span', { class: 'badge' }, `${w.month}月`), w.done ? h('span', { class: 'badge badge-done' }, 'かなえた') : null),
+          h('div', { class: 'item-head' }, h('span', { class: 'badge' }, `${w.month}月`), w.done ? h('span', { class: 'badge badge-done' }, 'かなえた') : null,
+            w.plannedDate && !w.done ? h('span', { class: 'badge badge-status-upcoming' }, `📆 ${w.plannedDate.slice(5).replace('-', '/')} に行く`) : null),
           h('strong', {}, w.itemTitle || w.memo),
           h('div', { class: 'small muted' }, w.spotName, w.itemTitle && w.memo ? ` ― ${w.memo}` : ''),
+          w.done ? null : h('label', { class: 'plan-row' }, '行く日を決める ', planIn),
           h('div', { class: 'row-actions' }, doneBtn, delBtn));
       })) : emptyNote('イベントから「次やりたい」を保存しましょう'));
   }

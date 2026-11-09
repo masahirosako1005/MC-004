@@ -8,6 +8,7 @@ const { createHandler } = require('../src/router');
 
 const ROOT = path.join(__dirname, '..');
 const seed = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'seed.json'), 'utf8'));
+const DEMO_PASSWORD = 'test-demo-pass-2026';
 
 const LEVELS = validateLevels({
   stampStages: [
@@ -23,9 +24,12 @@ const LEVELS = validateLevels({
 /** メモリ上の DB でサーバーを起動する */
 async function startApp() {
   const db = openDb(':memory:');
-  seedIfEmpty(db, seed);
+  seedIfEmpty(db, seed, { demoPassword: DEMO_PASSWORD });
   const uploadDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'passport-uploads-'));
-  const ctx = { db, levels: LEVELS, publicDir: path.join(ROOT, 'public'), uploadDir, now: () => new Date('2026-04-10T03:00:00Z') };
+  const ctx = {
+    db, levels: LEVELS, publicDir: path.join(ROOT, 'public'), uploadDir, now: () => new Date('2026-04-10T03:00:00Z'),
+    appConfig: { demoMode: true, loginLimit: { windowMinutes: 10, maxAttempts: 10 }, maxSessionsPerUser: 5, welcomeBackDays: 180 },
+  };
   const server = http.createServer(createHandler(ctx));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -38,6 +42,12 @@ function client(base) {
   async function req(method, p, body, extraHeaders = {}) {
     const headers = { ...extraHeaders };
     if (cookie) headers.cookie = cookie;
+    // 事業者 API には、その事業者のコードを自動で付ける（テストの便宜。付けない確認は fetch を直接使う）
+    const bm = /^\/api\/biz\/(\d+)\//.exec(p);
+    if (bm && !('x-biz-code' in headers)) {
+      const b = seed.businesses.find((x) => x.id === Number(bm[1]));
+      if (b && b.accessCode) headers['x-biz-code'] = String(b.accessCode);
+    }
     if (method !== 'GET' && !('content-type' in extraHeaders)) headers['content-type'] = 'application/json';
     const res = await fetch(base + p, { method, headers, body: method === 'GET' ? undefined : JSON.stringify(body ?? {}) });
     const sc = res.headers.get('set-cookie');
@@ -63,4 +73,4 @@ async function registerUser(base, email = 'test@example.com') {
   return c;
 }
 
-module.exports = { startApp, client, registerUser, seed, LEVELS };
+module.exports = { startApp, client, registerUser, seed, LEVELS, DEMO_PASSWORD };

@@ -2,44 +2,50 @@
   "note": "スポット名のみサンプルデータから取り込み。その他はすべて架空のデータ。",
   "demoUser": {
     "email": "demo@example.com",
-    "password": "demo-pass-2026",
     "nickname": "デモ旅人"
   },
   "businesses": [
     {
       "id": 1,
       "name": "鈴風高原音楽協会",
-      "description": "鈴風高原音楽協会（架空の事業者）"
+      "description": "鈴風高原音楽協会（架空の事業者）",
+      "accessCode": "149907"
     },
     {
       "id": 2,
       "name": "薄青岬ガイドの会",
-      "description": "薄青岬ガイドの会（架空の事業者）"
+      "description": "薄青岬ガイドの会（架空の事業者）",
+      "accessCode": "945530"
     },
     {
       "id": 3,
       "name": "虹帆町夜市組合",
-      "description": "虹帆町夜市組合（架空の事業者）"
+      "description": "虹帆町夜市組合（架空の事業者）",
+      "accessCode": "578828"
     },
     {
       "id": 4,
       "name": "星綴港商店会",
-      "description": "星綴港商店会（架空の事業者）"
+      "description": "星綴港商店会（架空の事業者）",
+      "accessCode": "321200"
     },
     {
       "id": 5,
       "name": "月灯ファーム",
-      "description": "月灯ファーム（架空の事業者）"
+      "description": "月灯ファーム（架空の事業者）",
+      "accessCode": "145364"
     },
     {
       "id": 6,
       "name": "雫森谷ボートハウス",
-      "description": "雫森谷ボートハウス（架空の事業者）"
+      "description": "雫森谷ボートハウス（架空の事業者）",
+      "accessCode": "995542"
     },
     {
       "id": 7,
       "name": "白波離島灯台守の会",
-      "description": "白波離島灯台守の会（架空の事業者）"
+      "description": "白波離島灯台守の会（架空の事業者）",
+      "accessCode": "859775"
     }
   ],
   "spots": [

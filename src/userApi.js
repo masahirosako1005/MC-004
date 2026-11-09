@@ -9,7 +9,7 @@ const { nowIso } = require('./db');
 const { effectiveDate, yearMonth } = require('./logic/dates');
 const { stampStage } = require('./logic/levels');
 const { routeProgress } = require('./logic/progress');
-const { seasonsBySpot, nextSteps, review, SEASONS, SEASON_LABEL } = require('./logic/userExtras');
+const { seasonsBySpot, nextSteps, review, anniversary, SEASONS, SEASON_LABEL } = require('./logic/userExtras');
 const { positionOf } = require('./mapLayout');
 
 const PHOTO_MAX = 1024 * 1024;
@@ -35,6 +35,10 @@ function removePhoto(ctx, name) {
 }
 
 const handlers = {
+  async anniversary(ctx, { user }) {
+    return { body: anniversary(ctx.db, user.id, effectiveDate(user, ctx.now())) };
+  },
+
   async nextSteps(ctx, { user }) {
     return { body: nextSteps(ctx.db, ctx.levels, user, effectiveDate(user, ctx.now())) };
   },
@@ -203,6 +207,7 @@ function noticesFor(ctx, user, limit) {
 
 const USER_ROUTES = [
   ['GET', '/api/next-steps', 'nextSteps'],
+  ['GET', '/api/anniversary', 'anniversary'],
   ['GET', '/api/map', 'map'],
   ['GET', '/api/review', 'review'],
   ['GET', '/api/story', 'story'],

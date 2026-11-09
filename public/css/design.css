@@ -144,3 +144,21 @@ input[type=text], input[type=email], input[type=password], input[type=date], inp
 .badge.badge-limited { background: #fde8e3; border-color: #f2b8a8; color: #a33b22; }
 .badge.badge-cat { background: var(--primary-soft); border-color: #bcd6ee; color: #0a4f88; }
 .badge.badge-done { background: #e8f5ec; border-color: #b6dcc2; color: var(--ok); }
+
+/* 1 年前の今日（R8） */
+.anniv-item { display: grid; grid-template-columns: 84px 1fr; gap: 12px; align-items: start; padding: 8px 0; border-top: 1px dashed var(--line); }
+.anniv-item:first-of-type { border-top: 0; }
+.anniv-item:not(:has(img)) { grid-template-columns: 1fr; }
+.anniv-photo { width: 84px; height: 84px; object-fit: cover; border-radius: 14px; }
+.anniv-spot { font-weight: 800; }
+.anniv-memo { margin: 2px 0; font-size: .9rem; }
+/* 近くの次の一歩（R5） */
+.nearby { text-align: left; background: var(--primary-soft); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+.nearby h3 { font-size: .92rem; margin: 0 0 4px; }
+.nearby ul { margin: 0; padding-left: 1.2em; font-size: .9rem; }
+/* 来訪予定日（R1） */
+.plan-row { display: flex; align-items: center; gap: 8px; font-size: .82rem; color: var(--muted); margin-top: 6px; }
+.plan-row input { width: auto; margin: 0; padding: 6px 10px; font-size: .9rem; }
+/* 早期予約の特典（R3） */
+.item-early { background: #eef5ff; color: #0a4f88; }
+.kpi.effect { margin-left: 6px; }

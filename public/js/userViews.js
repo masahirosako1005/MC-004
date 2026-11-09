@@ -145,7 +145,7 @@ export function presentReward(w, onUse) {
   });
   openModal(
     h('div', { class: 'present' },
-      h('div', { class: 'present-kind' }, { route: '回遊ボーナス', event: 'イベント特典', season: '四季コンプリート', stamp: '再訪ボーナス' }[w.kind] || '特典'),
+      h('div', { class: 'present-kind' }, { route: '回遊ボーナス', event: 'イベント特典', season: '四季コンプリート', stamp: '再訪ボーナス', early: '早期予約の特典', welcome: 'おかえり特典' }[w.kind] || '特典'),
       h('div', { class: 'present-coupon', id: 'modal-title' }, w.coupon),
       h('div', { class: 'present-title' }, w.title),
       h('div', { class: 'present-code' }, h('span', {}, '確認番号'), h('b', {}, w.code)),

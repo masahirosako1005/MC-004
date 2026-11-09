@@ -39,7 +39,7 @@ function applyDemoExtras(db, levels, extras, { uploadDir, demoEmail, now = new D
   // ---- 1. 季節のイベントの詳細（開催日時・カテゴリ・特典・写真・連携） ----
   tx(db, () => {
     const upd = db.prepare(
-      `UPDATE seasonal_items SET category = ?, start_date = ?, end_date = ?, start_time = ?, end_time = ?, event_coupon = ?,
+      `UPDATE seasonal_items SET category = ?, start_date = ?, end_date = ?, start_time = ?, end_time = ?, event_coupon = ?, early_coupon = ?,
          partner_spot_id = ?, partner_status = ?, image = COALESCE(?, image), month = COALESCE(?, month) WHERE id = ?`,
     );
     // 初期データのイベントは、デモ開始より前に発信されていたことにする（フォローの「新着」と区別するため）
@@ -59,13 +59,16 @@ function applyDemoExtras(db, levels, extras, { uploadDir, demoEmail, now = new D
       if (x.image) db.prepare('UPDATE seasonal_items SET image = ? WHERE id = ?').run(savePng(uploadDir, 'item', id, x.image, id * 7 + 3), id);
       itemByTitle.set(x.title, { id, title: x.title, spot_id: s.id, month: Number(x.startDate.slice(5, 7)) });
     }
+    // おかえり特典（R10）
+    const updWelcome = db.prepare('UPDATE businesses SET welcome_back_coupon = ? WHERE id = ?');
+    for (const [name, coupon] of Object.entries(extras.businesses || {})) if (bizByName.has(name)) updWelcome.run(coupon, bizByName.get(name));
     let n = 0;
     for (const [title, x] of Object.entries(extras.items || {})) {
       const it = itemByTitle.get(title);
       if (!it) continue;
       const partner = x.partner ? spotByName.get(x.partner) : null;
       const image = x.image ? savePng(uploadDir, 'item', it.id, x.image, it.id * 7 + 3) : null;
-      upd.run(x.category || null, x.startDate || null, x.endDate || null, x.startTime || null, x.endTime || null, x.eventCoupon || null,
+      upd.run(x.category || null, x.startDate || null, x.endDate || null, x.startTime || null, x.endTime || null, x.eventCoupon || null, x.earlyCoupon || null,
         partner ? partner.id : null, partner ? (x.partnerStatus || 'pending') : null, image,
         x.startDate ? Number(x.startDate.slice(5, 7)) : null, it.id);
       n++;
@@ -158,10 +161,10 @@ function applyDemoExtras(db, levels, extras, { uploadDir, demoEmail, now = new D
         if (m.rating) insFb.run(demo.id, spotByName.get(m.spot).id, vid, m.rating, m.comment || null, iso(m.date));
       }
       // 次やりたい
-      const insW = db.prepare('INSERT INTO wishes(user_id, seasonal_item_id, spot_id, month, memo, done_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+      const insW = db.prepare('INSERT INTO wishes(user_id, seasonal_item_id, spot_id, month, memo, planned_date, done_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
       for (const w of du.wishes || []) {
         const it = db.prepare('SELECT id, spot_id, month FROM seasonal_items WHERE title = ?').get(w.title);
-        if (it) insW.run(demo.id, it.id, it.spot_id, it.month, w.memo || null, w.done ? nowIso() : null, iso('2026-08-08'));
+        if (it) insW.run(demo.id, it.id, it.spot_id, it.month, w.memo || null, w.plannedDate || null, w.done ? nowIso() : null, iso('2026-08-08'));
       }
       // フォロー（お知らせより前にフォローしていたことにする）
       const insF = db.prepare('INSERT OR IGNORE INTO follows(user_id, spot_id, created_at) VALUES (?, ?, ?)');

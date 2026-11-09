@@ -160,7 +160,11 @@ function build(names) {
   const seasonalItems = [];
   names.forEach((name, i) => {
     const c = CONTENT[name] || GENERIC(name);
-    businesses.push({ id: i + 1, name: c.business, description: `${c.business}（架空の事業者）` });
+    businesses.push({
+      id: i + 1, name: c.business, description: `${c.business}（架空の事業者）`,
+      // 事業者画面の操作に使う 6 桁のコード（架空・デモ用）
+      accessCode: String(100000 + parseInt(crypto.createHash('sha256').update(`biz:${i + 1}:${c.business}`).digest('hex').slice(0, 8), 16) % 900000),
+    });
     spots.push({
       id: i + 1,
       name,
@@ -183,7 +187,8 @@ function build(names) {
     .filter((r) => r.spotIds.length >= 2);
   return {
     note: 'スポット名のみサンプルデータから取り込み。その他はすべて架空のデータ。',
-    demoUser: { email: 'demo@example.com', password: 'demo-pass-2026', nickname: 'デモ旅人' },
+    // パスワードは入れない（npm run reset のときに生成し data/demo-login.txt に書き出す）
+    demoUser: { email: 'demo@example.com', nickname: 'デモ旅人' },
     businesses,
     spots,
     routes,

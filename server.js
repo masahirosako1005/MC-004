@@ -21,6 +21,20 @@ const DEMO_EXTRAS_FILE = path.join(ROOT, 'data', 'demo-extras.json');
 const DB_BASE = path.basename(DB_FILE, path.extname(DB_FILE));
 const UPLOAD_DIR = path.join(path.dirname(DB_FILE), DB_BASE === 'app' ? 'uploads' : `${DB_BASE}-uploads`);
 const LEVELS_FILE = path.join(ROOT, 'config', 'levels.json');
+const APP_CONFIG_FILE = path.join(ROOT, 'config', 'app.json');
+// デモ利用者のログイン情報の書き出し先（git 管理外）
+const DEMO_LOGIN_FILE = path.join(path.dirname(DB_FILE), DB_BASE === 'app' ? 'demo-login.txt' : `${DB_BASE}-demo-login.txt`);
+
+/** アプリの設定（config/app.json）。無ければ既定値 */
+function loadAppConfig() {
+  const def = { demoMode: true, loginLimit: { windowMinutes: 10, maxAttempts: 10 }, maxSessionsPerUser: 5, welcomeBackDays: 180 };
+  try {
+    const c = JSON.parse(fs.readFileSync(APP_CONFIG_FILE, 'utf8'));
+    return { ...def, ...c, loginLimit: { ...def.loginLimit, ...(c.loginLimit || {}) } };
+  } catch {
+    return def;
+  }
+}
 
 function main() {
   const resetOnly = process.argv.includes('--reset-only');
@@ -45,9 +59,26 @@ function main() {
     process.exit(1);
   }
 
+  const appConfig = loadAppConfig();
   const db = openDb(DB_FILE);
   const seed = JSON.parse(fs.readFileSync(SEED_FILE, 'utf8'));
-  if (seedIfEmpty(db, seed)) console.log('初期データを投入しました');
+  // デモ利用者のパスワードは初回（作り直し）のときに生成し、ファイルに書き出す（S4：平文をリポジトリに置かない）
+  let demoPassword = null;
+  if (seed.demoUser) {
+    const exists = db.prepare('SELECT 1 AS x FROM users WHERE email = ?').get(seed.demoUser.email.toLowerCase());
+    if (!exists) {
+      demoPassword = 'demo-' + require('crypto').randomBytes(6).toString('base64url');
+      fs.writeFileSync(DEMO_LOGIN_FILE, `デモ利用者のログイン情報（架空）
+メールアドレス: ${seed.demoUser.email}
+パスワード: ${demoPassword}
+`, 'utf8');
+      console.log(`デモ利用者のログイン情報を書き出しました: ${DEMO_LOGIN_FILE}`);
+    }
+  }
+  if (seedIfEmpty(db, seed, { demoPassword })) console.log('初期データを投入しました');
+  // 既存の DB に事業者コードが無ければ seed から入れる（S3）
+  const updCode = db.prepare('UPDATE businesses SET access_code = ? WHERE id = ? AND access_code IS NULL');
+  for (const b of seed.businesses) if (b.accessCode) updCode.run(String(b.accessCode), b.id);
   // 過去の活動データ：サンプルデータ由来 → デモ用の架空データ の順に取り込み、特典を再現する
   const sources = [[ACTIVITY_FILE, 'サンプルデータ'], [DEMO_ACTIVITY_FILE, 'デモ用の架空データ']];
   for (const [file, label] of sources) {
@@ -71,8 +102,9 @@ function main() {
   }
 
   const handler = createHandler({
-    db, levels, publicDir: path.join(ROOT, 'public'), uploadDir: UPLOAD_DIR, now: () => new Date(),
+    db, levels, appConfig, publicDir: path.join(ROOT, 'public'), uploadDir: UPLOAD_DIR, now: () => new Date(),
   });
+  if (!appConfig.demoMode) console.log('デモ機能はオフです（config/app.json の demoMode）');
   const server = http.createServer(handler);
   server.on('error', (e) => {
     if (e.code === 'EADDRINUSE') {

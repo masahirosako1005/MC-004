@@ -12,6 +12,15 @@ const { USER_ROUTES, noticesFor } = require('./userApi');
 const { rewardExpiry, confirmCode, seasonsBySpot, SEASONS, SEASON_LABEL } = require('./logic/userExtras');
 const { ITEM_COLS, itemJson } = require('./itemView');
 const { CATEGORIES } = require('./logic/eventStatus');
+const { createLoginLimiter } = require('./loginLimit');
+
+const limiters = new WeakMap(); // ctx ごとのログイン制限
+function limiterOf(ctx) {
+  if (!limiters.has(ctx)) limiters.set(ctx, createLoginLimiter((ctx.appConfig || {}).loginLimit));
+  return limiters.get(ctx);
+}
+const demoMode = (ctx) => !ctx.appConfig || ctx.appConfig.demoMode !== false;
+const sessionsMax = (ctx) => (ctx.appConfig && ctx.appConfig.maxSessionsPerUser) || 5;
 
 function meInfo(ctx, user) {
   const { db, levels, now } = ctx;
@@ -28,6 +37,7 @@ function meInfo(ctx, user) {
     rankName: rank > 0 ? levels.appRanks[rank - 1].name : null,
     nextRank: rank < levels.appRanks.length ? levels.appRanks[rank] : null,
     unreadNotices: noticesFor(ctx, user, 30).filter((n) => !n.read).length,
+    demoMode: demoMode(ctx),
     stampStages: levels.stampStages,
     appRanks: levels.appRanks,
   };
@@ -55,17 +65,22 @@ const handlers = {
       if (/UNIQUE/i.test(String(e.message))) throw new HttpError(409, 'このメールアドレスはすでに登録されています');
       throw e;
     }
-    const token = auth.createSession(ctx.db, userId);
+    const token = auth.createSession(ctx.db, userId, sessionsMax(ctx));
     return { status: 201, body: { ok: true }, headers: { 'Set-Cookie': auth.sessionCookie(token) } };
   },
 
-  async login(ctx, { body }) {
+  async login(ctx, { body, ip }) {
     const fail = new HttpError(401, 'メールアドレスまたはパスワードが違います');
-    if (typeof body.email !== 'string' || typeof body.password !== 'string' || body.password.length > 200) throw fail;
+    if (typeof body.email !== 'string' || typeof body.password !== 'string' || body.password.length > 200 || body.email.length > 254) throw fail;
+    // 総当たり対策（S1）：同じ接続元・同じメールアドレスの失敗が続いたら、しばらく受け付けない
+    const lim = limiterOf(ctx);
+    const chk = lim.check(ip, body.email, ctx.now().getTime());
+    if (!chk.ok) throw new HttpError(429, `ログインの失敗が続いたため、約${Math.ceil(chk.retryAfterSec / 60)}分後にもう一度お試しください`);
     const row = ctx.db.prepare('SELECT id, password_hash FROM users WHERE email = ?').get(body.email.trim().toLowerCase());
     const ok = auth.verifyPassword(body.password, row ? row.password_hash : auth.DUMMY_HASH);
-    if (!row || !ok) throw fail;
-    const token = auth.createSession(ctx.db, row.id);
+    if (!row || !ok) { lim.fail(ip, body.email, ctx.now().getTime()); throw fail; }
+    lim.succeed(ip, body.email);
+    const token = auth.createSession(ctx.db, row.id, sessionsMax(ctx));
     return { body: { ok: true }, headers: { 'Set-Cookie': auth.sessionCookie(token) } };
   },
 
@@ -80,6 +95,7 @@ const handlers = {
   },
 
   async setDemoDate(ctx, { user, body }) {
+    if (!demoMode(ctx)) throw new HttpError(403, 'デモ機能はオフになっています');
     let d = body.date;
     if (d !== null) {
       if (!isValidDate(d)) throw v.bad('日付の形式が正しくありません');
@@ -171,13 +187,13 @@ const handlers = {
   // ---------- 次やりたい ----------
   async wishes(ctx, { user }) {
     const rows = ctx.db.prepare(
-      `SELECT w.id, w.month, w.memo, w.done_at, w.spot_id, s.name AS spot_name, i.id AS item_id, i.title AS item_title
+      `SELECT w.id, w.month, w.memo, w.done_at, w.planned_date, w.spot_id, s.name AS spot_name, i.id AS item_id, i.title AS item_title
        FROM wishes w JOIN spots s ON s.id = w.spot_id LEFT JOIN seasonal_items i ON i.id = w.seasonal_item_id
        WHERE w.user_id = ? ORDER BY w.done_at IS NOT NULL, w.month, w.id`,
     ).all(user.id);
     return {
       body: rows.map((r) => ({
-        id: r.id, month: r.month, memo: r.memo, done: !!r.done_at, spotId: r.spot_id, spotName: r.spot_name,
+        id: r.id, month: r.month, memo: r.memo, done: !!r.done_at, plannedDate: r.planned_date, spotId: r.spot_id, spotName: r.spot_name,
         itemId: r.item_id, itemTitle: r.item_title,
       })),
     };
@@ -185,6 +201,7 @@ const handlers = {
 
   async addWish(ctx, { user, body }) {
     const memo = v.str(body.memo, { max: 200, label: 'メモ' });
+    const planned = v.optDate(body.plannedDate, '来訪予定日');
     let spotId; let month; let itemId = null;
     if (body.itemId !== undefined && body.itemId !== null) {
       itemId = v.id(body.itemId, '季節の楽しみ');
@@ -199,13 +216,20 @@ const handlers = {
       if (!ctx.db.prepare('SELECT 1 AS x FROM spots WHERE id = ?').get(spotId)) throw new HttpError(404, 'スポットが見つかりません');
       if (!memo) throw v.bad('やりたいことを入力してください');
     }
-    const r = ctx.db.prepare('INSERT INTO wishes(user_id, seasonal_item_id, spot_id, month, memo, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(user.id, itemId, spotId, month, memo || null, nowIso());
+    const r = ctx.db.prepare('INSERT INTO wishes(user_id, seasonal_item_id, spot_id, month, memo, planned_date, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(user.id, itemId, spotId, month, memo || null, planned, nowIso());
     return { status: 201, body: { id: Number(r.lastInsertRowid) } };
   },
 
   async updateWish(ctx, { user, params, body }) {
     const id = v.id(params.id);
+    // 達成の切り替え、または来訪予定日の変更（R1）
+    if (body.plannedDate !== undefined) {
+      const planned = v.optDate(body.plannedDate, '来訪予定日');
+      const r0 = ctx.db.prepare('UPDATE wishes SET planned_date = ? WHERE id = ? AND user_id = ?').run(planned, id, user.id);
+      if (r0.changes === 0) throw new HttpError(404, '見つかりません');
+      if (typeof body.done !== 'boolean') return { body: { ok: true } };
+    }
     if (typeof body.done !== 'boolean') throw v.bad('状態の指定が正しくありません');
     const r = ctx.db.prepare('UPDATE wishes SET done_at = ? WHERE id = ? AND user_id = ?').run(body.done ? nowIso() : null, id, user.id);
     if (r.changes === 0) throw new HttpError(404, '見つかりません');
@@ -224,9 +248,12 @@ const handlers = {
     const code = v.str(body.code, { min: 1, max: 40, label: 'コード' }).toUpperCase();
     const method = ['qr', 'code', 'demo'].includes(body.method) ? body.method : null;
     if (!method) throw v.bad('記録方法が正しくありません');
+    if (method === 'demo' && !demoMode(ctx)) throw new HttpError(403, 'デモ機能はオフになっています');
     const { lat, lng } = v.location(body.lat, body.lng);
     const date = effectiveDate(user, ctx.now());
-    const result = checkin(ctx.db, ctx.levels, { userId: user.id, code, lat, lng, method, date });
+    const result = checkin(ctx.db, ctx.levels, {
+      userId: user.id, code, lat, lng, method, date, welcomeBackDays: (ctx.appConfig && ctx.appConfig.welcomeBackDays) || 180,
+    });
     return { status: 201, body: result };
   },
 
@@ -272,7 +299,8 @@ const handlers = {
   },
 
   async allSpotCodes(ctx) {
-    // デモ用チェックインボタン用：スポット名とコード
+    // デモ用チェックインボタン用：スポット名とコード（デモ機能がオフなら出さない）
+    if (!demoMode(ctx)) throw new HttpError(403, 'デモ機能はオフになっています');
     return { body: ctx.db.prepare('SELECT id, name, code FROM spots ORDER BY id').all() };
   },
 

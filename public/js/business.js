@@ -1,6 +1,6 @@
 // 事業者画面（認証なしのデモ機能）：発信と実績／ダッシュボード（分析と次の一手）／店頭掲示用 QR
 import qrcode from '../vendor/qrcode.mjs';
-import { h, api, toast, store, emptyNote } from './util.js';
+import { h, api, toast, store, emptyNote, bizCode, openModal, closeModal } from './util.js';
 import { QR_PREFIX } from './qr.js';
 import { renderPostTab } from './postTab.js';
 
@@ -90,6 +90,31 @@ export async function renderBusiness(view) {
 
   const sel = h('select', { 'aria-label': '事業者を選ぶ' }, businesses.map((b) => h('option', { value: b.id, selected: b.id === bid }, b.name)));
   sel.addEventListener('change', () => { bid = Number(sel.value); store.set('biz:selected', String(bid)); load(); });
+
+  /** 事業者コード（S3）：未入力または誤りなら入力を求める。確認できたら true */
+  async function ensureCode() {
+    const biz = businesses.find((x) => x.id === bid);
+    if (!biz || !biz.needsCode) return true;
+    if (bizCode.get(bid)) {
+      try { await api('GET', `/api/biz/${bid}/verify`); return true; } catch { bizCode.set(bid, ''); }
+    }
+    return new Promise((resolve) => {
+      const input = h('input', { type: 'text', inputmode: 'numeric', maxlength: 12, autocomplete: 'off', 'aria-label': '事業者コード', value: biz.demoCode || '' });
+      const err = h('p', { class: 'form-error', role: 'alert' });
+      const ok = h('button', { type: 'button', class: 'btn btn-primary btn-block' }, '確認する');
+      ok.addEventListener('click', async () => {
+        err.textContent = '';
+        bizCode.set(bid, input.value.trim());
+        try { await api('GET', `/api/biz/${bid}/verify`); closeModal(); resolve(true); } catch (e) { bizCode.set(bid, ''); err.textContent = e.message; }
+      });
+      input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') ok.click(); });
+      openModal(
+        h('h2', { id: 'modal-title' }, '事業者コード'),
+        h('p', { class: 'small muted' }, `${biz.name} の操作には事業者コードが必要です。${biz.demoCode ? 'デモ版のため、コードをあらかじめ入れています。' : ''}`),
+        h('label', { class: 'field left' }, '6 桁のコード', input), err, ok);
+      document.getElementById('modal-close').onclick = () => { closeModal(); resolve(false); };
+    });
+  }
   const tabBar = h('div', { class: 'seg', role: 'tablist', 'aria-label': '事業者画面の切り替え' });
   const body = h('div', {});
 
@@ -109,6 +134,11 @@ export async function renderBusiness(view) {
 
   async function load() {
     body.replaceChildren(h('div', { class: 'loading' }, '読み込み中…'));
+    if (!(await ensureCode())) {
+      body.replaceChildren(h('div', { class: 'card' }, h('p', {}, '事業者コードを入力すると、発信やダッシュボードを使えます。'),
+        h('button', { type: 'button', class: 'btn btn-primary', onclick: load }, 'コードを入力する')));
+      return;
+    }
     try {
       if (tab === 'post') await renderPost();
       else if (tab === 'dash') await renderDash();
@@ -398,7 +428,7 @@ export async function renderBusiness(view) {
 
   drawTabs();
   view.replaceChildren(
-    h('div', { class: 'notice' }, 'デモ機能：事業者画面は認証なしで使えます（本番では事業者のログインが必要です）'),
+    h('div', { class: 'notice' }, 'デモ機能：事業者画面は、事業者ごとの 6 桁のコードで操作します（本番では事業者のログインが必要です）'),
     h('h1', { class: 'page-title' }, '事業者画面'),
     h('label', { class: 'field' }, '事業者', sel),
     tabBar,

@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { startApp, client, registerUser, seed } = require('./helpers');
+const { startApp, client, registerUser, seed, DEMO_PASSWORD } = require('./helpers');
 
 let app;
 test.before(async () => { app = await startApp(); });
@@ -43,7 +43,7 @@ test('認証：重複登録は 409、誤ったパスワードは共通メッセ�
 
 test('認証：デモ利用者でログインできる', async () => {
   const c = client(app.base);
-  const r = await c.post('/api/auth/login', { email: seed.demoUser.email, password: seed.demoUser.password });
+  const r = await c.post('/api/auth/login', { email: seed.demoUser.email, password: DEMO_PASSWORD });
   assert.equal(r.status, 200);
 });
 

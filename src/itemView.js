@@ -4,7 +4,7 @@ const { eventStatus } = require('./logic/eventStatus');
 
 /** SELECT で使う列（別名 i のテーブル） */
 const ITEM_COLS = `i.id, i.spot_id, i.month, i.title, i.description, i.is_limited, i.start_date, i.end_date, i.start_time, i.end_time,
-  i.category, i.event_coupon, i.image, i.partner_spot_id, i.partner_status`;
+  i.category, i.event_coupon, i.early_coupon, i.image, i.partner_spot_id, i.partner_status`;
 
 /** 連携先（承認済みのときだけ表示する）の名前 */
 function partnerOf(db, row) {
@@ -30,6 +30,7 @@ function itemJson(db, row, date, { forBusiness = false } = {}) {
     endTime: row.end_time,
     category: row.category,
     eventCoupon: row.event_coupon,
+    earlyCoupon: row.early_coupon,
     image: row.image ? `/uploads/${row.image}` : null,
     status: eventStatus(row, date),
   };

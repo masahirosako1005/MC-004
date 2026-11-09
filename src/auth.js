@@ -24,11 +24,16 @@ const DUMMY_HASH = hashPassword('dummy-password-for-timing');
 
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
-function createSession(db, userId) {
+function createSession(db, userId, maxPerUser = 5) {
   const token = crypto.randomBytes(32).toString('base64url');
   const expires = new Date(Date.now() + SESSION_DAYS * 864e5).toISOString();
   db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(new Date().toISOString());
   db.prepare('INSERT INTO sessions(token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(sha256(token), userId, expires);
+  // 1 人あたりのセッション数に上限を設け、古いものから消す（S5）
+  db.prepare(
+    `DELETE FROM sessions WHERE user_id = ? AND token_hash NOT IN
+       (SELECT token_hash FROM sessions WHERE user_id = ? ORDER BY expires_at DESC LIMIT ?)`,
+  ).run(userId, userId, Math.max(1, maxPerUser));
   return token;
 }
 

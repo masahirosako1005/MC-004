@@ -59,13 +59,14 @@ function checklist(v) {
     ['カテゴリを選んだ', !!v.category],
     ['写真がある', !!v.hasImage],
     ['イベント限定の特典がある', !!v.eventCoupon],
+    ['早期予約の特典がある（保存→来訪を後押し）', !!v.earlyCoupon],
   ];
 }
 
 export async function renderPostTab(body, bid, prefill, load) {
-  const [spots, items, notices, partnerSpots, requests] = await Promise.all([
+  const [spots, items, notices, partnerSpots, requests, verify] = await Promise.all([
     api('GET', `/api/biz/${bid}/spots`), api('GET', `/api/biz/${bid}/items`), api('GET', `/api/biz/${bid}/notices`),
-    api('GET', `/api/biz/${bid}/partner-spots`), api('GET', `/api/biz/${bid}/partner-requests`),
+    api('GET', `/api/biz/${bid}/partner-spots`), api('GET', `/api/biz/${bid}/partner-requests`), api('GET', `/api/biz/${bid}/verify`),
   ]);
   const pf = prefill || {};
   let editing = null; // 編集中のイベント
@@ -85,6 +86,7 @@ export async function renderPostTab(body, bid, prefill, load) {
     endTime: h('input', { type: 'time' }),
     limited: h('input', { type: 'checkbox' }),
     coupon: h('input', { type: 'text', maxlength: 50, placeholder: '例：期間中の来訪でドリンク1杯サービス' }),
+    early: h('input', { type: 'text', maxlength: 50, placeholder: '例：保存して来訪したらデザート1品' }),
     partner: h('select', {}, h('option', { value: '' }, 'なし'), partnerSpots.map((s) => h('option', { value: s.id }, `${s.name}（${s.businessName}）`))),
     image: h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp' }),
   };
@@ -99,7 +101,7 @@ export async function renderPostTab(body, bid, prefill, load) {
     spotId: Number(f.spot.value), month: Number(f.month.value), title: f.title.value, description: f.desc.value,
     category: f.category.value || null, startDate: f.startDate.value || null, endDate: f.endDate.value || null,
     startTime: f.startTime.value || null, endTime: f.endTime.value || null, isLimited: f.limited.checked,
-    eventCoupon: f.coupon.value || null, partnerSpotId: f.partner.value ? Number(f.partner.value) : null,
+    eventCoupon: f.coupon.value || null, earlyCoupon: f.early.value || null, partnerSpotId: f.partner.value ? Number(f.partner.value) : null,
   });
 
   // ---- アドバイス・チェックリスト・プレビュー ----
@@ -131,6 +133,7 @@ export async function renderPostTab(body, bid, prefill, load) {
     } else { f.month.disabled = false; monthNote.textContent = ''; }
     const hasImage = !!pickedImage || (!!(editing && editing.image) && !removeImage);
     const list = checklist({ ...v, hasImage });
+    void list;
     const done = list.filter((x) => x[1]).length;
     checks.replaceChildren(h('li', { class: 'checks-head' }, `チェックリスト ${done}/${list.length}`),
       ...list.map(([label, ok]) => h('li', { class: ok ? 'ok' : '' }, ok ? '✓ ' : '・ ', label)));
@@ -173,6 +176,7 @@ export async function renderPostTab(body, bid, prefill, load) {
     f.endTime.value = i.endTime || '';
     f.limited.checked = !!i.isLimited;
     f.coupon.value = i.eventCoupon || '';
+    f.early.value = i.earlyCoupon || '';
     f.partner.value = i.partner ? String(i.partner.spotId) : '';
     formTitle.textContent = copy ? `「${i.title}」を複製して発信` : `「${i.title}」を編集`;
     submitBtn.textContent = copy ? '複製して発信する' : '更新する';
@@ -207,6 +211,7 @@ export async function renderPostTab(body, bid, prefill, load) {
     h('label', { class: 'field' }, '説明', f.desc),
     h('label', { class: 'field' }, '写真（任意・JPEG／PNG／WebP）', f.image), imgNow,
     h('label', { class: 'field' }, 'イベント限定の特典（任意・50文字まで）', f.coupon),
+    h('label', { class: 'field' }, '早期予約の特典（任意・50文字まで）：「次やりたい」に保存してから来訪した人に', f.early),
     h('label', { class: 'field' }, '連携先（任意・相手の承認後に表示）', f.partner),
     h('label', { class: 'check' }, f.limited, ' 季節限定として表示する'),
     err, submitBtn, cancelBtn);
@@ -324,7 +329,8 @@ export async function renderPostTab(body, bid, prefill, load) {
         h('span', { class: 'small muted' }, new Date(n.sendAt).toLocaleString('ja-JP', { dateStyle: 'short', timeStyle: 'short' }))),
       n.title ? h('strong', {}, `${n.month}月 ${n.title}`) : null,
       h('div', {}, n.message),
-      h('div', { class: 'small muted' }, `届く人数：${n.recipients}人`, cancel));
+      h('div', { class: 'small muted' }, `届く人数：${n.recipients}人`,
+        n.visitedAfter !== null && n.visitedAfter !== undefined ? h('span', { class: 'kpi kpi-main effect' }, '送信後に来訪 ', h('b', {}, n.visitedAfter), '人') : null, cancel));
   })) : emptyNote('まだお知らせを送っていません');
   const noticeCard = h('section', { class: 'card', id: 'notice-card' },
     h('h2', {}, '📣 お知らせ'),
@@ -382,7 +388,21 @@ export async function renderPostTab(body, bid, prefill, load) {
     h('p', { class: 'small muted' }, '保存＝「次やりたい」に保存した人数／訪問＝イベントの月にスポットへ来訪した数／誘致＝訪問のうち保存していた人の人数（全期間）'),
     h('div', { class: 'filter-row' }, filterBar, fMonthSel), listWrap);
 
-  body.replaceChildren(...[postCard, partnerCard, noticeCard, listCard].filter(Boolean));
+  // おかえり特典（R10）
+  const wIn = h('input', { type: 'text', maxlength: 50, value: verify.welcomeBackCoupon || '', placeholder: '例：おかえりコーヒー1杯サービス' });
+  const wForm = h('form', { class: 'inline-form', novalidate: true }, wIn, h('button', { type: 'submit', class: 'btn btn-accent' }, '保存'));
+  wForm.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    try {
+      const r = await api('PUT', `/api/biz/${bid}/welcome`, { coupon: wIn.value });
+      toast(r.welcomeBackCoupon ? 'おかえり特典を設定しました' : 'おかえり特典を外しました', 'success');
+    } catch (e) { toast(e.message, 'error'); }
+  });
+  const welcomeCard = h('section', { class: 'card' },
+    h('h2', {}, '🏠 おかえり特典'),
+    h('p', { class: 'small muted' }, '2 回以上来てくれたのに 180 日以上来ていない人が再訪したとき、自動で付与する特典です。常連の離脱を防ぎます（事業者ごとに 1 つ）。'),
+    wForm);
+  body.replaceChildren(...[postCard, welcomeCard, partnerCard, noticeCard, listCard].filter(Boolean));
   drawList();
   refreshLive();
   await refreshTargets();

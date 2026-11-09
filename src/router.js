@@ -87,7 +87,7 @@ function createHandler(ctx) {
       const user = auth.userFromToken(ctx.db, token);
       if (route.needAuth && !user) throw new HttpError(401, 'ログインしてください');
       const body = isWrite ? await readJson(req, route.bodyLimit) : {};
-      const out = await route.handler(ctx, { user, token, params, body, query: url.searchParams });
+      const out = await route.handler(ctx, { user, token, params, body, query: url.searchParams, ip: req.socket.remoteAddress || '', headers: req.headers });
       if (out.raw) {
         // 本人だけが見られる写真など（設計書 18.3）
         res.writeHead(200, { 'Content-Type': out.type, 'Cache-Control': 'private, no-store', ...SECURITY_HEADERS });

@@ -30,8 +30,10 @@ function routeProgress(db, userId, routeId, ym) {
  * 来訪を記録し、ボーナスを判定する。
  * @returns 画面の演出に使う結果
  */
-function checkin(db, levels, { userId, code, lat, lng, method, date }) {
-  const spot = db.prepare('SELECT id, name, revisit_coupon FROM spots WHERE code = ?').get(code);
+function checkin(db, levels, { userId, code, lat, lng, method, date, welcomeBackDays = 180 }) {
+  const spot = db.prepare(
+    'SELECT s.id, s.name, s.revisit_coupon, s.business_id, b.name AS business_name, b.welcome_back_coupon FROM spots s LEFT JOIN businesses b ON b.id = s.business_id WHERE s.code = ?',
+  ).get(code);
   if (!spot) throw new HttpError(404, 'QRコードが正しくありません');
   const ym = yearMonth(date);
 
@@ -79,6 +81,42 @@ function checkin(db, levels, { userId, code, lat, lng, method, date }) {
       seasonComplete = true;
     }
 
+    // おかえり特典（R10）：この事業者のスポットに 2 回以上来ていて、前回から welcomeBackDays 日以上空いた再訪に、年月ごと 1 回
+    if (spot.business_id && spot.welcome_back_coupon) {
+      const prev = db.prepare(
+        `SELECT COUNT(*) AS c, MAX(visit_date) AS last FROM visits v JOIN spots s ON s.id = v.spot_id
+         WHERE v.user_id = ? AND s.business_id = ? AND v.id <> ?`,
+      ).get(userId, spot.business_id, Number(visitId));
+      const gapDays = prev.last ? Math.round((Date.parse(date) - Date.parse(prev.last)) / 864e5) : 0;
+      const already = db.prepare(
+        `SELECT 1 AS x FROM rewards r JOIN spots s ON s.id = r.spot_id WHERE r.user_id = ? AND r.kind = 'welcome' AND s.business_id = ? AND r.year_month = ?`,
+      ).get(userId, spot.business_id, ym);
+      if (prev.c >= 2 && gapDays >= welcomeBackDays && !already) {
+        const title = `${spot.business_name}へ、おかえりなさい`;
+        const r = insReward.run(userId, 'welcome', spot.id, null, null, ym, title, spot.welcome_back_coupon, now);
+        rewards.push({ id: Number(r.lastInsertRowid), kind: 'welcome', title, coupon: spot.welcome_back_coupon });
+      }
+    }
+
+    // 早期予約特典（R3）：「次やりたい」に保存していたイベントの対象期間に来訪したら、同じイベント・同じ年月につき 1 回
+    const earlyItems = db.prepare(
+      `SELECT i.id, i.title, i.month, i.start_date, i.end_date, i.early_coupon FROM seasonal_items i
+       WHERE i.spot_id = ? AND i.early_coupon IS NOT NULL AND i.early_coupon <> ''
+         AND EXISTS(SELECT 1 FROM wishes w WHERE w.user_id = ? AND w.seasonal_item_id = i.id AND w.created_at < ?)`,
+    ).all(spot.id, userId, now);
+    const hasEarly = db.prepare("SELECT 1 AS x FROM rewards WHERE user_id = ? AND kind = 'early' AND item_id = ? AND year_month = ?");
+    for (const it of earlyItems) {
+      if (!inEventWindow(it, date) || hasEarly.get(userId, it.id, ym)) continue;
+      const title = `「${it.title}」早期予約の特典`;
+      const r = db.prepare(
+        `INSERT INTO rewards(user_id, kind, spot_id, route_id, stage, year_month, title, coupon, created_at, item_id)
+         VALUES (?, 'early', ?, NULL, NULL, ?, ?, ?, ?, ?)`,
+      ).run(userId, spot.id, ym, title, it.early_coupon, now, it.id);
+      rewards.push({ id: Number(r.lastInsertRowid), kind: 'early', title, coupon: it.early_coupon });
+      // 保存していた「次やりたい」は達成にする
+      db.prepare('UPDATE wishes SET done_at = ? WHERE user_id = ? AND seasonal_item_id = ? AND done_at IS NULL').run(now, userId, it.id);
+    }
+
     // イベント限定の特典（設計書 17.3）：対象期間の来訪で、同じイベント・同じ年月につき 1 回
     const evItems = db.prepare(
       `SELECT id, title, month, start_date, end_date, event_coupon FROM seasonal_items
@@ -113,6 +151,16 @@ function checkin(db, levels, { userId, code, lat, lng, method, date }) {
       completedRoutes.push({ id: route.id, name: route.name });
     }
 
+    // 近くの次の一歩（R5）：このスポットを含むルートで、今月まだ訪れていないスポット（残り 2 か所以内のルート）
+    const nextNearby = [];
+    for (const route of routes) {
+      const pr = routeProgress(db, userId, route.id, ym);
+      const left = pr.spots.filter((s) => !s.visited);
+      if (left.length && left.length <= 2) {
+        for (const s of left) if (!nextNearby.some((x) => x.id === s.id)) nextNearby.push({ id: s.id, name: s.name, routeName: route.name, left: left.length });
+      }
+    }
+
     const completions = completionCount(db, userId);
     const rankAfter = appRank(completions, levels);
     return {
@@ -131,6 +179,7 @@ function checkin(db, levels, { userId, code, lat, lng, method, date }) {
       rankName: rankAfter > 0 ? levels.appRanks[rankAfter - 1].name : null,
       seasonComplete,
       visitId: Number(visitId),
+      nextNearby: nextNearby.slice(0, 3),
     };
   });
 }
