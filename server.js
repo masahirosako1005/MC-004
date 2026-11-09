@@ -3,16 +3,18 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { openDb, seedIfEmpty, importActivityIfMissing } = require('./src/db');
+const { openDb, seedIfEmpty, importActivityIfMissing, generateImportedRewards } = require('./src/db');
 const { loadLevels } = require('./src/logic/levels');
 const { createHandler } = require('./src/router');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '127.0.0.1'; // PC からのみ接続（設計書 1 章）
 const ROOT = __dirname;
-const DB_FILE = path.join(ROOT, 'data', 'app.db');
+// DB_FILE 環境変数で別のデータベースを使える（確認用。省略時は data/app.db）
+const DB_FILE = process.env.DB_FILE ? path.resolve(process.env.DB_FILE) : path.join(ROOT, 'data', 'app.db');
 const SEED_FILE = path.join(ROOT, 'data', 'seed.json');
 const ACTIVITY_FILE = path.join(ROOT, 'data', 'sample-activity.json');
+const DEMO_ACTIVITY_FILE = path.join(ROOT, 'data', 'demo-activity.json');
 const LEVELS_FILE = path.join(ROOT, 'config', 'levels.json');
 
 function main() {
@@ -40,10 +42,15 @@ function main() {
   const db = openDb(DB_FILE);
   const seed = JSON.parse(fs.readFileSync(SEED_FILE, 'utf8'));
   if (seedIfEmpty(db, seed)) console.log('初期データを投入しました');
-  if (fs.existsSync(ACTIVITY_FILE)) {
-    const activity = JSON.parse(fs.readFileSync(ACTIVITY_FILE, 'utf8'));
-    if (importActivityIfMissing(db, activity)) console.log('過去の活動データ（サンプルデータ）を取り込みました');
+  // 過去の活動データ：サンプルデータ由来 → デモ用の架空データ の順に取り込み、特典を再現する
+  const sources = [[ACTIVITY_FILE, 'サンプルデータ'], [DEMO_ACTIVITY_FILE, 'デモ用の架空データ']];
+  for (const [file, label] of sources) {
+    if (!fs.existsSync(file)) continue;
+    const activity = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (importActivityIfMissing(db, activity)) console.log(`過去の活動データ（${label}）を取り込みました`);
   }
+  const rewards = generateImportedRewards(db, levels);
+  if (rewards > 0) console.log(`過去の活動データの特典を再現しました（${rewards}件）`);
   if (resetOnly) {
     console.log('データベースを作り直しました');
     db.close();

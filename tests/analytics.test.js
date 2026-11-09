@@ -119,6 +119,34 @@ test('属性：3人未満の区分は「その他」にまとめる', () => {
   assert.equal(d.hour[10], 5); // 01:00Z = 日本時間 10 時
 });
 
+const DEMO = path.join(__dirname, '..', 'data', 'demo-activity.json');
+test('デモ用の架空データ：取り込み後は12か月に来訪が散らばり、再訪・特典・誘致が生まれる', { skip: !fs.existsSync(DEMO) }, () => {
+  const { generateImportedRewards } = require('../src/db');
+  const { dashboard } = require('../src/logic/analytics');
+  const { LEVELS } = require('./helpers');
+  const db = openDb(':memory:');
+  seedIfEmpty(db, seed);
+  importActivityIfMissing(db, JSON.parse(fs.readFileSync(ACTIVITY, 'utf8')));
+  assert.equal(importActivityIfMissing(db, JSON.parse(fs.readFileSync(DEMO, 'utf8'))), true);
+  assert.equal(importActivityIfMissing(db, JSON.parse(fs.readFileSync(DEMO, 'utf8'))), false);
+  const n = generateImportedRewards(db, LEVELS, new Date('2026-11-09T12:00:00Z'));
+  assert.ok(n > 0);
+  assert.equal(generateImportedRewards(db, LEVELS), 0, '2 回目は何もしない');
+  // 使用済みの日時が「今」より未来にならない
+  assert.equal(db.prepare("SELECT COUNT(*) AS c FROM rewards WHERE used_at > '2026-11-09T12:00:00Z'").get().c, 0);
+  // 1 日 1 回の制約が守られている
+  assert.equal(db.prepare('SELECT COUNT(*) AS c FROM (SELECT 1 FROM visits GROUP BY user_id, spot_id, visit_date HAVING COUNT(*) > 1)').get().c, 0);
+  const period = resolvePeriod('2025-12', '2026-11', new Date());
+  for (const b of seed.businesses) {
+    const d = dashboard(db, LEVELS, b.id, period);
+    assert.ok(d.monthly.filter((m) => m.visits > 0).length >= 6, `事業者${b.id}：6 か月以上に来訪がある`);
+    assert.ok(d.summary.repeatVisits > 0, `事業者${b.id}：再訪がある`);
+    assert.ok(d.rewards.issued > 0, `事業者${b.id}：特典の発行がある`);
+  }
+  const attracted = seed.businesses.reduce((a, b) => a + dashboard(db, LEVELS, b.id, period).events.reduce((x, e) => x + e.attracted, 0), 0);
+  assert.ok(attracted > 0, 'どこかのイベントで誘致がある');
+});
+
 const ACTIVITY = path.join(__dirname, '..', 'data', 'sample-activity.json');
 test('サンプルデータの取り込み：件数どおり、2 回目は何もしない、取り込んだ利用者はログイン不可', { skip: !fs.existsSync(ACTIVITY) }, () => {
   const activity = JSON.parse(fs.readFileSync(ACTIVITY, 'utf8'));

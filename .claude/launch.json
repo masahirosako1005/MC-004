@@ -6,6 +6,13 @@
       "runtimeExecutable": "node",
       "runtimeArgs": ["server.js"],
       "port": 3000
+    },
+    {
+      "name": "passport-check",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["server.js"],
+      "env": { "DB_FILE": "data/check.db" },
+      "port": 3002
     }
   ]
 }

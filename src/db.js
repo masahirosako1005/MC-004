@@ -88,7 +88,9 @@ const jstToIso = (s) => new Date(`${s.replace(' ', 'T')}+09:00`).toISOString();
  */
 function importActivityIfMissing(db, activity) {
   if (!activity) return false;
-  const { c } = db.prepare('SELECT COUNT(*) AS c FROM users WHERE is_imported = 1').get();
+  // サンプルデータ由来は 'sample-'、デモ用の架空データは 'demo-gen-' のメールアドレスで区別する
+  const prefix = activity.emailPrefix || 'sample-';
+  const { c } = db.prepare("SELECT COUNT(*) AS c FROM users WHERE is_imported = 1 AND email LIKE ? || '%'").get(prefix);
   if (c > 0) return false;
   const spotId = new Map(db.prepare('SELECT id, name FROM spots').all().map((s) => [s.name, s.id]));
   tx(db, () => {
@@ -97,7 +99,7 @@ function importActivityIfMissing(db, activity) {
        VALUES (?, ?, '!', ?, ?, ?, ?, ?, 1)`,
     );
     for (const u of activity.users) {
-      insU.run(u.id, `sample-${u.id}@example.invalid`, String(u.name).slice(0, 20) || `traveler${u.id}`,
+      insU.run(u.id, `${prefix}${u.id}@example.invalid`, String(u.name).slice(0, 20) || `traveler${u.id}`,
         u.registeredAt ? jstToIso(u.registeredAt) : nowIso(), u.gender, u.ageGroup, u.region);
     }
     const insV = db.prepare(
@@ -177,4 +179,67 @@ function seedIfEmpty(db, seed) {
   return true;
 }
 
-module.exports = { openDb, tx, seedIfEmpty, importActivityIfMissing, nowIso };
+/** 文字列から 0〜1 の値を決める（毎回同じ結果にするため） */
+function hash01(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0) / 4294967296;
+}
+
+/**
+ * 取り込んだ過去の利用者について、来訪の履歴から特典（再訪ボーナス・回遊ボーナス）を再現する。
+ * 一部は使用済みにする。取り込んだ利用者の特典がすでにあれば何もしない。
+ */
+function generateImportedRewards(db, levels, now = new Date()) {
+  const { c } = db.prepare('SELECT COUNT(*) AS c FROM rewards r JOIN users u ON u.id = r.user_id WHERE u.is_imported = 1').get();
+  if (c > 0) return 0;
+  const spots = new Map(db.prepare('SELECT id, name, revisit_coupon FROM spots').all().map((s) => [s.id, s]));
+  const routes = new Map(db.prepare('SELECT id, name, route_coupon FROM routes').all().map((r) => [r.id, r]));
+  const nowMs = now.getTime();
+  const usedAt = (key, createdAt, rate) => {
+    if (hash01(key) >= rate) return null;
+    const t = new Date(createdAt).getTime() + (1 + Math.floor(hash01(`${key}:d`) * 20)) * 864e5;
+    return t < nowMs ? new Date(t).toISOString() : null;
+  };
+  let n = 0;
+  tx(db, () => {
+    const ins = db.prepare(
+      `INSERT INTO rewards(user_id, kind, spot_id, route_id, stage, year_month, title, coupon, used_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    // 再訪ボーナス：スポットごとの来訪回数が段階の回数に達したとき
+    const vs = db.prepare(
+      `SELECT v.user_id, v.spot_id, v.visit_date, v.created_at FROM visits v JOIN users u ON u.id = v.user_id
+       WHERE u.is_imported = 1 ORDER BY v.user_id, v.spot_id, v.visit_date`,
+    ).all();
+    let key = '';
+    let count = 0;
+    for (const v of vs) {
+      const k = `${v.user_id}:${v.spot_id}`;
+      count = k === key ? count + 1 : 1;
+      key = k;
+      const idx = levels.stampStages.findIndex((s) => s.visits === count);
+      if (idx < 0) continue;
+      const spot = spots.get(v.spot_id);
+      const title = `${spot.name}の「${levels.stampStages[idx].name}」`;
+      ins.run(v.user_id, 'stamp', v.spot_id, null, idx + 1, v.visit_date.slice(0, 7), title, spot.revisit_coupon,
+        usedAt(`${k}:${idx}`, v.created_at, 0.6), v.created_at);
+      n++;
+    }
+    // 回遊ボーナス：ルート制覇のとき
+    const cs = db.prepare(
+      `SELECT c.user_id, c.route_id, c.year_month, c.created_at FROM route_completions c JOIN users u ON u.id = c.user_id
+       WHERE u.is_imported = 1`,
+    ).all();
+    for (const rc of cs) {
+      const r = routes.get(rc.route_id);
+      const [y, m] = rc.year_month.split('-');
+      ins.run(rc.user_id, 'route', null, rc.route_id, null, rc.year_month, `${r.name} 制覇（${y}年${Number(m)}月）`, r.route_coupon,
+        usedAt(`${rc.user_id}:r${rc.route_id}:${rc.year_month}`, rc.created_at, 0.5), rc.created_at);
+      n++;
+    }
+  });
+  return n;
+}
+
+module.exports = { openDb, tx, seedIfEmpty, importActivityIfMissing, generateImportedRewards, nowIso };
