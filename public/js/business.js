@@ -342,9 +342,23 @@ export async function renderBusiness(view) {
       d.legacyRewards.map((m) => ({ label: shortYm(m.month), tipLabel: ymLabel(m.month), value: m.count, tip: `${ymLabel(m.month)}：${m.count}件` })), '件',
       ['月', '件数（件）']);
 
+    // --- 利用者の声（F-17：ひとこと・フォロー・四季） ---
+    const V = d.voice;
+    const voice = h('div', {},
+      h('div', { class: 'stats' },
+        statTile('フォロー中の人', `${V.followers}人`, '新着イベントを待っている人'),
+        statTile('また来たい度', V.feedback.average === null ? '―' : `★ ${V.feedback.average}`, `ひとこと ${V.feedback.count}件（期間内）`),
+        statTile('四季コンプリート', `${V.seasonComplete}人`, '自店の四季すべてに来た人')),
+      V.feedback.count ? shareBars('また来たい度の分布', [5, 4, 3, 2, 1].map((n) => ({ label: '★'.repeat(n), count: V.feedback.distribution[n - 1] })), '件') : null,
+      h('section', { class: 'chart' }, h('h3', {}, '最近のひとこと'),
+        V.feedback.recent.length ? h('ul', { class: 'list compact' }, V.feedback.recent.map((f) => h('li', {},
+          h('span', { class: 'stars-view', 'aria-label': `また来たい度 ${f.rating}` }, '★'.repeat(f.rating) + '☆'.repeat(5 - f.rating)), ' ',
+          h('span', {}, f.comment), h('span', { class: 'small muted' }, ` ${f.date}`)))) : emptyNote('まだひとことはありません'),
+        h('p', { class: 'small muted' }, '名前などは表示しません。')));
+
     // --- 目次 ---
     const SECTIONS = [
-      ['next', '次の一手'], ['ahead', '見込み'], ['attract', '誘致'], ['visits', '来訪'], ['people', '来訪者'], ['tour', '回遊・連携'], ['compare', '比較・特典'],
+      ['next', '次の一手'], ['ahead', '見込み'], ['attract', '誘致'], ['visits', '来訪'], ['people', '来訪者'], ['voice', '声'], ['tour', '回遊・連携'], ['compare', '比較・特典'],
     ];
     const toc = h('nav', { class: 'toc', 'aria-label': 'ダッシュボードの目次' }, SECTIONS.map(([id, label]) => h('button', {
       type: 'button', class: 'chip', onclick: () => document.getElementById(`dash-${id}`)?.scrollIntoView({ behavior: 'smooth' }),
@@ -362,6 +376,7 @@ export async function renderBusiness(view) {
       sec('attract', '🎯 誘致', funnel, events, categories, calendar),
       sec('visits', '📊 来訪', monthly, mix, stages, heat),
       sec('people', '👥 来訪者の属性', attrs),
+      sec('voice', '💬 利用者の声', voice),
       sec('tour', '🧭 回遊・連携', co, routes),
       sec('compare', '🏅 地域との比較・特典', regional, rewards, legacy));
   }

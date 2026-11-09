@@ -5,6 +5,7 @@ const { tx, nowIso } = require('../db');
 const { yearMonth } = require('./dates');
 const { stampStage, appRank } = require('./levels');
 const { inEventWindow } = require('./eventStatus');
+const { seasonsBySpot } = require('./userExtras');
 
 function visitCount(db, userId, spotId) {
   return db.prepare('SELECT COUNT(*) AS c FROM visits WHERE user_id = ? AND spot_id = ?').get(userId, spotId).c;
@@ -37,9 +38,10 @@ function checkin(db, levels, { userId, code, lat, lng, method, date }) {
   return tx(db, () => {
     const now = nowIso();
     const rankBefore = appRank(completionCount(db, userId), levels);
+    let visitId;
     try {
-      db.prepare('INSERT INTO visits(user_id, spot_id, visit_date, lat, lng, method, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .run(userId, spot.id, date, lat, lng, method, now);
+      visitId = db.prepare('INSERT INTO visits(user_id, spot_id, visit_date, lat, lng, method, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(userId, spot.id, date, lat, lng, method, now).lastInsertRowid;
     } catch (e) {
       if (/UNIQUE/i.test(String(e.message))) throw new HttpError(409, '今日はすでに記録済みです。また別の日に来てくださいね！');
       throw e;
@@ -60,6 +62,21 @@ function checkin(db, levels, { userId, code, lat, lng, method, date }) {
       // year_month には来訪の年月を入れる（ダッシュボードの期間判定に使う）
       const r = insReward.run(userId, 'stamp', spot.id, null, stage, ym, title, spot.revisit_coupon, now);
       rewards.push({ id: Number(r.lastInsertRowid), kind: 'stamp', title, coupon: spot.revisit_coupon, stage });
+    }
+
+    // 四季コンプリート（設計書 18.2）：同じスポットで 4 季節そろったら 1 回だけ
+    const seasons = seasonsBySpot(db, userId).get(spot.id);
+    let seasonComplete = false;
+    if (seasons && seasons.size === 4
+      && !db.prepare("SELECT 1 AS x FROM rewards WHERE user_id = ? AND kind = 'season' AND spot_id = ?").get(userId, spot.id)) {
+      const title = `${spot.name}の四季を知る人`;
+      const coupon = `四季コンプリート記念：${spot.revisit_coupon}`;
+      const r = db.prepare(
+        `INSERT INTO rewards(user_id, kind, spot_id, route_id, stage, year_month, title, coupon, created_at)
+         VALUES (?, 'season', ?, NULL, NULL, ?, ?, ?, ?)`,
+      ).run(userId, spot.id, ym, title, coupon, now);
+      rewards.push({ id: Number(r.lastInsertRowid), kind: 'season', title, coupon });
+      seasonComplete = true;
     }
 
     // イベント限定の特典（設計書 17.3）：対象期間の来訪で、同じイベント・同じ年月につき 1 回
@@ -112,6 +129,8 @@ function checkin(db, levels, { userId, code, lat, lng, method, date }) {
       rank: rankAfter,
       rankUp: rankAfter > rankBefore,
       rankName: rankAfter > 0 ? levels.appRanks[rankAfter - 1].name : null,
+      seasonComplete,
+      visitId: Number(visitId),
     };
   });
 }

@@ -5,7 +5,7 @@ import { eventCard, whenText, statusBadge, CATEGORY_ICONS } from './eventCard.js
 
 const CATEGORIES = ['食', '体験', '景色', '買い物', '文化', 'その他'];
 const TARGETS = [
-  ['savers', '保存した人'], ['dormant', 'しばらく来ていない常連'], ['near', 'あと1回で段階が上がる人'],
+  ['savers', '保存した人'], ['followers', 'フォロー中の人'], ['dormant', 'しばらく来ていない常連'], ['near', 'あと1回で段階が上がる人'],
 ];
 const IMAGE_MAX = 1024 * 1024;
 

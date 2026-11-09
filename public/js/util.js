@@ -54,7 +54,8 @@ export function toast(msg, kind = 'info') {
 export function openModal(...content) {
   const m = document.getElementById('modal');
   const body = document.getElementById('modal-body');
-  body.replaceChildren(...content.flat());
+  body.replaceChildren(...content.flat().filter((x) => x !== null && x !== undefined && x !== false));
+  m.querySelector('.modal').classList.remove('modal-present');
   m.hidden = false;
   document.getElementById('modal-close').focus();
 }

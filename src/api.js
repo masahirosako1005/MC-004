@@ -8,6 +8,8 @@ const { effectiveDate, isValidDate, yearMonth, monthOf } = require('./logic/date
 const { stampStage, appRank } = require('./logic/levels');
 const { checkin, routeProgress, completionCount } = require('./logic/progress');
 const { BIZ_ROUTES } = require('./bizApi');
+const { USER_ROUTES, noticesFor } = require('./userApi');
+const { rewardExpiry, confirmCode, seasonsBySpot, SEASONS, SEASON_LABEL } = require('./logic/userExtras');
 const { ITEM_COLS, itemJson } = require('./itemView');
 const { CATEGORIES } = require('./logic/eventStatus');
 
@@ -25,6 +27,7 @@ function meInfo(ctx, user) {
     rank,
     rankName: rank > 0 ? levels.appRanks[rank - 1].name : null,
     nextRank: rank < levels.appRanks.length ? levels.appRanks[rank] : null,
+    unreadNotices: noticesFor(ctx, user, 30).filter((n) => !n.read).length,
     stampStages: levels.stampStages,
     appRanks: levels.appRanks,
   };
@@ -140,6 +143,8 @@ const handlers = {
       body: {
         id: s.id, name: s.name, description: s.description, businessName: s.business_name,
         visits: st.visits, stage: st.stage, lastVisit,
+        following: !!ctx.db.prepare('SELECT 1 AS x FROM follows WHERE user_id = ? AND spot_id = ?').get(user.id, id),
+        seasons: SEASONS.filter((x) => seasonsBySpot(ctx.db, user.id).get(id)?.has(x)).map((x) => SEASON_LABEL[x]),
         items: items.map((i) => itemJson(ctx.db, i, date)),
       },
     };
@@ -232,9 +237,20 @@ const handlers = {
     const spots = db.prepare('SELECT id, name FROM spots ORDER BY id').all().map((s) => ({
       id: s.id, name: s.name, visits: stages.get(s.id)?.visits || 0, stage: stages.get(s.id)?.stage || 0,
     }));
+    const date = effectiveDate(user, ctx.now());
     const rewards = db.prepare(
-      'SELECT id, kind, title, coupon, used_at, created_at FROM rewards WHERE user_id = ? ORDER BY used_at IS NOT NULL, id DESC',
-    ).all(user.id).map((r) => ({ id: r.id, kind: r.kind, title: r.title, coupon: r.coupon, used: !!r.used_at, usedAt: r.used_at }));
+      'SELECT id, kind, title, coupon, used_at, created_at, year_month FROM rewards WHERE user_id = ? ORDER BY used_at IS NOT NULL, id DESC',
+    ).all(user.id).map((r) => {
+      const expiresAt = rewardExpiry(r);
+      return {
+        id: r.id, kind: r.kind, title: r.title, coupon: r.coupon, used: !!r.used_at, usedAt: r.used_at,
+        expiresAt, expired: !r.used_at && expiresAt < date, code: confirmCode(r.id), obtainedAt: r.created_at,
+      };
+    });
+    // 使える特典（期限の近い順）→ 期限切れ → 使用済み
+    rewards.sort((a, b) => (a.used - b.used) || (a.expired - b.expired) || (a.used ? b.id - a.id : a.expiresAt.localeCompare(b.expiresAt)));
+    const seasons = seasonsBySpot(db, user.id);
+    for (const sp of spots) sp.seasons = SEASONS.filter((x) => seasons.get(sp.id)?.has(x)).map((x) => SEASON_LABEL[x]);
     const visits = db.prepare(
       `SELECT v.visit_date, v.lat, v.method, s.name FROM visits v JOIN spots s ON s.id = v.spot_id
        WHERE v.user_id = ? ORDER BY v.visit_date DESC, v.id DESC LIMIT 100`,
@@ -244,6 +260,8 @@ const handlers = {
 
   async useReward(ctx, { user, params }) {
     const id = v.id(params.id);
+    const cur = ctx.db.prepare('SELECT used_at, year_month, created_at FROM rewards WHERE id = ? AND user_id = ?').get(id, user.id);
+    if (cur && !cur.used_at && rewardExpiry(cur) < effectiveDate(user, ctx.now())) throw new HttpError(409, 'この特典は有効期限が切れています');
     const r = ctx.db.prepare('UPDATE rewards SET used_at = ? WHERE id = ? AND user_id = ? AND used_at IS NULL').run(nowIso(), id, user.id);
     if (r.changes === 0) {
       const exists = ctx.db.prepare('SELECT used_at FROM rewards WHERE id = ? AND user_id = ?').get(id, user.id);
@@ -260,23 +278,7 @@ const handlers = {
 
   // ---------- お店からのお知らせ（利用者側。F-15・F-16-11・12） ----------
   async myNotices(ctx, { user }) {
-    const now = ctx.now().toISOString();
-    const since = new Date(ctx.now().getTime() - 90 * 864e5).toISOString();
-    const rows = ctx.db.prepare(
-      `SELECT n.id, n.target, n.message, n.send_at, i.title, i.month, s.id AS spot_id, b.name AS business_name
-       FROM biz_notices n JOIN businesses b ON b.id = n.business_id
-       LEFT JOIN seasonal_items i ON i.id = n.seasonal_item_id LEFT JOIN spots s ON s.id = i.spot_id
-       WHERE n.send_at <= ? AND n.send_at >= ? AND (
-         (n.target = 'savers' AND EXISTS(SELECT 1 FROM wishes w WHERE w.user_id = ? AND w.seasonal_item_id = n.seasonal_item_id AND w.done_at IS NULL))
-         OR (n.target <> 'savers' AND EXISTS(SELECT 1 FROM biz_notice_recipients r WHERE r.notice_id = n.id AND r.user_id = ?)))
-       ORDER BY n.send_at DESC, n.id DESC LIMIT 5`,
-    ).all(now, since, user.id, user.id);
-    return {
-      body: rows.map((r) => ({
-        id: r.id, message: r.message, createdAt: r.send_at, title: r.title, month: r.month,
-        spotId: r.spot_id, businessName: r.business_name,
-      })),
-    };
+    return { body: noticesFor(ctx, user, 5) };
   },
 };
 
@@ -301,7 +303,7 @@ const ROUTES = [
   ['POST', '/api/rewards/:id/use', 'useReward', true],
   ['GET', '/api/notices', 'myNotices', true],
 ].map(([method, pattern, name, needAuth]) => [method, pattern, handlers[name], needAuth])
-  .concat(BIZ_ROUTES)
+  .concat(USER_ROUTES, BIZ_ROUTES)
   .map(([method, pattern, handler, needAuth, bodyLimit]) => {
     const keys = [];
     const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '$');

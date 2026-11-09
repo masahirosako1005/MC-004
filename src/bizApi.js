@@ -14,7 +14,8 @@ const { ITEM_COLS, itemJson } = require('./itemView');
 
 const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
 const IMAGE_MAX = 1024 * 1024;
-const TARGETS = { savers: '保存した人', dormant: 'しばらく来ていない常連', near: 'あと1回で段階が上がる人' };
+const TARGETS = { savers: '保存した人', dormant: 'しばらく来ていない常連', near: 'あと1回で段階が上がる人', followers: 'フォロー中の人' };
+const followerCount = (db, bid) => db.prepare('SELECT COUNT(DISTINCT f.user_id) AS c FROM follows f JOIN spots s ON s.id = f.spot_id WHERE s.business_id = ?').get(bid).c;
 
 function bizId(ctx, raw) {
   const id = v.id(raw);
@@ -184,7 +185,13 @@ const handlers = {
   async bizDashboard(ctx, { params, query }) {
     const bid = bizId(ctx, params.id);
     const period = resolvePeriod(query.get('from') || '', query.get('to') || '', ctx.now());
-    return { body: { ...dashboard(ctx.db, ctx.levels, bid, period), insights: insights(ctx.db, ctx.levels, bid, period, ctx.now()) } };
+    return {
+      body: {
+        ...dashboard(ctx.db, ctx.levels, bid, period),
+        insights: insights(ctx.db, ctx.levels, bid, period, ctx.now()),
+        voice: voiceOf(ctx.db, bid, period),
+      },
+    };
   },
 
   // ---------- 入力しながらのアドバイス（F-16-9） ----------
@@ -266,6 +273,7 @@ const handlers = {
         savers,
         dormant: dormantUserIds(ctx.db, ids, todayJst(ctx.now())).length,
         near: nearUserIds(ctx.db, ctx.levels, ids).length,
+        followers: followerCount(ctx.db, bid),
       },
     };
   },
@@ -311,6 +319,9 @@ const handlers = {
     let recipients;
     if (target === 'savers') {
       recipients = ctx.db.prepare('SELECT COUNT(DISTINCT user_id) AS c FROM wishes WHERE seasonal_item_id = ? AND done_at IS NULL').get(item.id).c;
+    } else if (target === 'followers') {
+      // フォロー中の人は、表示する時点でフォローしている人に届く
+      recipients = followerCount(ctx.db, bid);
     } else {
       // 常連・段階アップ向けは、登録した時点の対象者を記録する
       const users = target === 'dormant' ? dormantUserIds(ctx.db, ids, todayJst(now)) : nearUserIds(ctx.db, ctx.levels, ids);
@@ -328,6 +339,8 @@ const handlers = {
       `SELECT n.id, n.target, n.message, n.send_at, n.created_at, i.title, i.month,
          CASE WHEN n.target = 'savers'
            THEN (SELECT COUNT(DISTINCT w.user_id) FROM wishes w WHERE w.seasonal_item_id = n.seasonal_item_id AND w.done_at IS NULL)
+           WHEN n.target = 'followers'
+           THEN (SELECT COUNT(DISTINCT f.user_id) FROM follows f JOIN spots fs ON fs.id = f.spot_id WHERE fs.business_id = n.business_id)
            ELSE (SELECT COUNT(*) FROM biz_notice_recipients r WHERE r.notice_id = n.id) END AS recipients
        FROM biz_notices n LEFT JOIN seasonal_items i ON i.id = n.seasonal_item_id
        WHERE n.business_id = ? ORDER BY n.send_at DESC, n.id DESC LIMIT 30`,
@@ -389,6 +402,28 @@ const handlers = {
     return { body: { ok: true } };
   },
 };
+
+/** 利用者の声：ひとこと（期間内）・フォロー数・四季コンプリート（設計書 18.3）。個人は分からない形で返す */
+function voiceOf(db, bid, period) {
+  const ids = bizSpotIds(db, bid);
+  const fb = db.prepare(
+    `SELECT rating, comment, created_at FROM feedback WHERE spot_id IN (${inList(ids)})
+     AND substr(datetime(created_at, '+9 hours'), 1, 7) BETWEEN ? AND ? ORDER BY created_at DESC`,
+  ).all(...ids, period.from, period.to);
+  const dist = [0, 0, 0, 0, 0];
+  for (const f of fb) dist[f.rating - 1]++;
+  const avg = fb.length ? Math.round((fb.reduce((a, f) => a + f.rating, 0) / fb.length) * 10) / 10 : null;
+  return {
+    feedback: {
+      count: fb.length, average: avg, distribution: dist,
+      recent: fb.filter((f) => f.comment).slice(0, 5).map((f) => ({ rating: f.rating, comment: f.comment, date: f.created_at.slice(0, 10) })),
+    },
+    followers: followerCount(db, bid),
+    seasonComplete: db.prepare(
+      `SELECT COUNT(DISTINCT user_id) AS c FROM rewards WHERE kind = 'season' AND spot_id IN (${inList(ids)})`,
+    ).get(...ids).c,
+  };
+}
 
 // [メソッド, パス, 処理, 認証が必要か, 本文の上限]
 const BIZ_ROUTES = [

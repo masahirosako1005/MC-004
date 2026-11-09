@@ -3,6 +3,10 @@ import { h, api, ApiError, toast, openModal, closeModal, store, STAMP_ICONS, sea
 import { startScanner, stopScanner, parseQr, getLocation } from './qr.js';
 import { renderBusiness } from './business.js';
 import { eventCard, CATEGORY_ICONS } from './eventCard.js';
+import {
+  nextStepsCard, routeMap, openMemoryEditor, presentReward, renderNotices, renderCalendar, renderReview, maybeOnboarding,
+  spotHue, SEASON_ORDER, SEASON_ICON,
+} from './userViews.js';
 
 const view = document.getElementById('view');
 let me = null; // /api/me の結果
@@ -25,6 +29,11 @@ function applyRank() {
   const [, m, d] = me.date.split('-').map(Number);
   chip.textContent = `${me.isDemoDate ? 'デモ ' : ''}${m}/${d}`;
   chip.classList.toggle('is-demo', me.isDemoDate);
+  // お知らせのベル：未読の数
+  const badge = document.getElementById('bell-count');
+  badge.textContent = me.unreadNotices > 9 ? '9+' : String(me.unreadNotices || '');
+  badge.hidden = !me.unreadNotices;
+  document.getElementById('bell').setAttribute('aria-label', me.unreadNotices ? `お知らせ（未読 ${me.unreadNotices} 件）` : 'お知らせ');
 }
 
 async function refreshMe() {
@@ -44,6 +53,9 @@ const VIEWS = {
   rewards: renderRewards,
   passport: renderPassport,
   demo: renderDemo,
+  notices: () => renderNotices(view, refreshMe),
+  calendar: () => renderCalendar(view, me),
+  review: (y) => renderReview(view, me, y && /^\d{4}$/.test(y) ? Number(y) : null),
 };
 // 以前の URL は新しい画面へ
 const ALIASES = { seasonal: 'events', routes: 'home' };
@@ -75,7 +87,7 @@ async function route() {
   if (ALIASES[name]) { location.hash = `#/${ALIASES[name]}`; return; }
   const fn = VIEWS[name];
   if (!fn) { location.hash = '#/home'; return; }
-  setChrome(true, name === 'spot' ? 'events' : name);
+  setChrome(true, { spot: 'events', calendar: 'passport', review: 'passport', notices: 'home' }[name] || name);
   return show(() => fn(arg));
 }
 
@@ -152,8 +164,9 @@ async function renderHome() {
   await refreshMe();
   const month = currentMonth();
   const s = season(month);
-  const [wishes, seasonal, routes, notices] = await Promise.all([
+  const [wishes, seasonal, routes, notices, steps, mapData] = await Promise.all([
     api('GET', '/api/wishes'), api('GET', '/api/seasonal'), api('GET', '/api/routes'), api('GET', '/api/notices'),
+    api('GET', '/api/next-steps'), api('GET', '/api/map'),
   ]);
   const due = wishes.filter((w) => !w.done && w.month === month);
 
@@ -190,20 +203,26 @@ async function renderHome() {
       : emptyNote('今月の季節のイベントはまだ登録されていません'),
     h('a', { class: 'btn btn-ghost btn-block', href: '#/events' }, 'すべて見る'));
 
-  // お店からのお知らせ（自分が保存中のイベントへ）
-  const shopNotices = notices.length
-    ? h('section', { class: 'card highlight' },
-      h('h2', {}, '📣 お店からのお知らせ'),
-      notices.map((n) => h('div', { class: 'shop-notice' },
-        h('div', { class: 'item-head' }, h('span', { class: 'badge' }, `${n.month}月`), h('a', { href: `#/spot/${n.spotId}` }, n.title)),
+  // お店からのお知らせ（未読を中心に 3 件。一覧はベルから）
+  const unread = notices.filter((n) => !n.read);
+  const shown = (unread.length ? unread : notices).slice(0, 3);
+  const shopNotices = shown.length
+    ? h('section', { class: `card ${unread.length ? 'highlight' : ''}` },
+      h('h2', {}, '📣 お店からのお知らせ', unread.length ? h('span', { class: 'badge badge-status-upcoming' }, `新着 ${unread.length}`) : null),
+      shown.map((n) => h('div', { class: 'shop-notice' },
+        h('div', { class: 'item-head' }, n.month ? h('span', { class: 'badge' }, `${n.month}月`) : null,
+          n.title ? h('a', { href: n.spotId ? `#/spot/${n.spotId}` : '#/events' }, n.title) : null),
         h('div', {}, n.message),
-        h('div', { class: 'small muted' }, `${n.businessName}・${new Date(n.createdAt).toLocaleDateString('ja-JP')}`))))
+        h('div', { class: 'small muted' }, `${n.businessName}・${new Date(n.createdAt).toLocaleDateString('ja-JP')}`))),
+      h('a', { class: 'btn btn-ghost btn-block', href: '#/notices' }, 'お知らせをすべて見る'))
     : null;
 
   view.replaceChildren(...[
     h('p', { class: 'greeting' }, GREETINGS[me.rank](me.nickname)),
-    banner, shopNotices, rankBox, dueList,
-    routeSection(routes),
+    nextStepsCard(steps),
+    shopNotices, banner,
+    routeSection(routes, mapData),
+    rankBox, dueList,
     picks].filter(Boolean));
 
   // ポップアップ：同じ日・同じ内容では 1 回だけ
@@ -216,12 +235,14 @@ async function renderHome() {
         h('h2', { id: 'modal-title' }, `${month}月になりました`),
         h('p', {}, '前に保存した「次はこれをしたい」が、いまかなえられます。'),
         h('ul', { class: 'list' }, due.map((w) => h('li', {}, h('strong', {}, w.itemTitle || w.memo), h('div', { class: 'small muted' }, w.spotName)))));
+      return;
     }
   }
+  maybeOnboarding();
 }
 
 // ---------------- ホームの回遊ルート（横スクロールで選ぶ） ----------------
-function routeSection(data) {
+function routeSection(data, mapData) {
   if (!data.routes.length) return null;
   const [y, m] = data.yearMonth.split('-').map(Number);
   const saved = Number(store.get('home:route'));
@@ -230,6 +251,9 @@ function routeSection(data) {
 
   const scroller = h('div', { class: 'route-scroller', role: 'tablist', 'aria-label': '回遊ルートを選ぶ' });
   const detail = h('div', { class: 'route-detail' });
+  // リスト／マップの切り替え（選んだ表示は端末に記憶）
+  let mode = store.get('home:routeView') === 'map' ? 'map' : 'list';
+  const toggle = h('div', { class: 'seg seg-small', role: 'tablist', 'aria-label': '表示の切り替え' });
 
   function draw() {
     scroller.replaceChildren(...data.routes.map((r) => {
@@ -246,10 +270,19 @@ function routeSection(data) {
       });
       return card;
     }));
+    toggle.replaceChildren(...[['list', '📋 リスト'], ['map', '🗺 マップ']].map(([k, label]) => h('button', {
+      type: 'button', role: 'tab', 'aria-selected': String(k === mode), class: k === mode ? 'active' : '',
+      onclick: () => { mode = k; store.set('home:routeView', k); draw(); },
+    }, label)));
     const r = selected;
     const pct = r.progress.total ? Math.round((r.progress.visited / r.progress.total) * 100) : 0;
     const bar = h('div', { class: 'bar-fill' });
     bar.style.width = `${pct}%`;
+    if (mode === 'map' && mapData) {
+      detail.replaceChildren(routeMap(mapData, r.id),
+        h('div', { class: 'small muted' }, `今月 ${r.progress.visited} / ${r.progress.total}・制覇 ${r.completions} 回・🎁 ${r.coupon}`));
+      return;
+    }
     detail.replaceChildren(
       h('div', { class: 'item-head' },
         r.completedThisMonth ? h('span', { class: 'badge badge-done' }, '今月制覇済み') : null,
@@ -268,7 +301,7 @@ function routeSection(data) {
   draw();
 
   return h('section', { class: 'card route-card' },
-    h('h2', {}, '🧭 回遊ルート'),
+    h('div', { class: 'card-head' }, h('h2', {}, '🧭 回遊ルート'), toggle),
     h('p', { class: 'small muted' }, `同じ月の中でルートのスポットをすべて回ると「制覇」（毎月 1 回まで）。${y}年${m}月・通算 ${me.completions} 周`),
     scroller, detail);
 }
@@ -278,7 +311,17 @@ async function renderEvents() {
   await refreshMe();
   let month = currentMonth();
   let category = '';
+  let when = 'all'; // all / now（開催中）/ weekend（今週末）
   const chips = h('div', { class: 'month-chips', role: 'tablist', 'aria-label': '月を選ぶ' });
+  const whens = h('div', { class: 'seg seg-small', role: 'tablist', 'aria-label': '時期で絞り込む' });
+  // 今週末（実効日付から見た直近の土日）
+  const addD = (d, n) => { const [y, m, dd] = d.split('-').map(Number); return new Date(Date.UTC(y, m - 1, dd + n)).toISOString().slice(0, 10); };
+  const dow = new Date(`${me.date}T00:00:00Z`).getUTCDay();
+  const sat = dow === 0 ? addD(me.date, -1) : addD(me.date, 6 - dow);
+  const sun = addD(sat, 1);
+  const onWeekend = (i) => (i.startDate
+    ? i.startDate <= sun && (i.endDate || i.startDate) >= sat
+    : i.month === Number(sat.slice(5, 7)) || i.month === Number(sun.slice(5, 7)));
   const cats = h('div', { class: 'month-chips cat-chips', role: 'tablist', 'aria-label': 'カテゴリで絞り込む' });
   const list = h('div', {});
 
@@ -294,12 +337,17 @@ async function renderEvents() {
       type: 'button', role: 'tab', 'aria-selected': String(c === category), class: `chip chip-small ${c === category ? 'active' : ''}`,
       onclick: () => { category = c; load(); },
     }, c ? `${CATEGORY_ICONS[c] || ''} ${c}` : 'すべて')));
+    whens.replaceChildren(...[['all', 'すべて'], ['now', '● 開催中'], ['weekend', `今週末（${Number(sat.slice(5, 7))}/${Number(sat.slice(8))}・${Number(sun.slice(8))}）`]].map(([k, label]) => h('button', {
+      type: 'button', role: 'tab', 'aria-selected': String(k === when), class: k === when ? 'active' : '',
+      onclick: () => { when = k; if (k !== 'all') month = Number((k === 'weekend' ? sat : me.date).slice(5, 7)); load(); },
+    }, label)));
+    const items = data.items.filter((i) => when === 'all' || (when === 'now' ? i.status && i.status.key === 'ongoing' : onWeekend(i)));
     const s = season(month);
     list.replaceChildren(
       h('div', { class: `season-strip season-${s.key}` }, `${s.icon} ${month}月の季節のイベント${month === currentMonth() ? '（今月）' : ''}${category ? `・${category}` : ''}`),
-      data.items.length ? h('div', { class: 'cards' }, data.items.map(itemCard)) : emptyNote(category ? 'このカテゴリのイベントはありません' : 'この月の季節のイベントはまだありません'));
+      items.length ? h('div', { class: 'cards' }, items.map(itemCard)) : emptyNote(when !== 'all' ? '条件に合うイベントはありません' : category ? 'このカテゴリのイベントはありません' : 'この月の季節のイベントはまだありません'));
   }
-  view.replaceChildren(h('h1', { class: 'page-title' }, 'イベント'), h('p', { class: 'muted small' }, '気になる季節のイベントは「次やりたい」に保存しておきましょう。その月になったらお知らせします。'), chips, cats, list);
+  view.replaceChildren(h('h1', { class: 'page-title' }, 'イベント'), h('p', { class: 'muted small' }, '気になる季節のイベントは「次やりたい」に保存しておきましょう。その月になったらお知らせします。'), whens, chips, cats, list);
   await load();
 }
 
@@ -347,17 +395,40 @@ async function renderSpot(id) {
     } catch (e) { toast(e.message, 'error'); }
   });
 
+  // フォロー（新しいイベントのお知らせが届く）
+  const followBtn = h('button', { type: 'button', class: 'btn btn-small' });
+  let following = s.following;
+  const drawFollow = () => {
+    followBtn.textContent = following ? '★ フォロー中' : '☆ フォローする';
+    followBtn.className = `btn btn-small ${following ? 'btn-done' : 'btn-ghost'}`;
+    followBtn.setAttribute('aria-pressed', String(following));
+  };
+  drawFollow();
+  followBtn.addEventListener('click', async () => {
+    try {
+      const r = await api(following ? 'DELETE' : 'POST', `/api/spots/${s.id}/follow`);
+      following = r.following;
+      drawFollow();
+      toast(following ? '新しいイベントが発信されたらお知らせします' : 'フォローを解除しました', 'success');
+    } catch (e) { toast(e.message, 'error'); }
+  });
+  const stamp = h('div', { class: `stamp stamp-${s.stage} ${s.seasons.length === 4 ? 'stamp-four' : ''}`, 'aria-hidden': 'true' }, STAMP_ICONS[s.stage]);
+  stamp.style.setProperty('--hue', String(spotHue(s.id)));
+
   view.replaceChildren(
     h('a', { href: '#/events', class: 'back' }, '← イベント'),
     h('section', { class: 'card spot-head' },
-      h('div', { class: `stamp stamp-${s.stage}`, 'aria-hidden': 'true' }, STAMP_ICONS[s.stage]),
+      stamp,
       h('h1', {}, s.name),
+      h('div', { class: 'spot-actions' }, followBtn),
       h('p', {}, s.description),
       h('div', { class: 'small muted' }, `事業者：${s.businessName || '―'}`),
       h('div', { class: 'stamp-status' },
         s.stage > 0 ? `スタンプ「${stages[s.stage - 1].name}」・来訪 ${s.visits} 回` : 'まだ来訪していません',
         next ? h('div', { class: 'small muted' }, `あと ${next.visits - s.visits} 回で「${next.name}」に成長`) : h('div', { class: 'small' }, '最高段階まで育ちました！'),
-        s.lastVisit ? h('div', { class: 'small muted' }, `前回の来訪：${fmtDate(s.lastVisit)}`) : null)),
+        s.lastVisit ? h('div', { class: 'small muted' }, `前回の来訪：${fmtDate(s.lastVisit)}`) : null),
+      h('div', { class: 'season-dots', 'aria-label': `訪れた季節：${s.seasons.join('・') || 'なし'}` }, SEASON_ORDER.map((x) => h('span', { class: s.seasons.includes(x) ? 'on' : '' }, SEASON_ICON[x], x))),
+      h('div', { class: 'small muted' }, s.seasons.length === 4 ? '四季コンプリート！この場所の四季を知っています' : `四季コンプリートまで、あと ${4 - s.seasons.length} 季節`)),
     h('section', { class: 'card' },
       h('h2', {}, 'このスポットの季節のイベント'),
       s.items.length ? h('div', { class: 'cards' }, s.items.map((i) => eventCard(i, {
@@ -454,12 +525,15 @@ async function renderCheckin() {
 
 function celebrate(r) {
   const stageName = r.stageName || '';
+  const stamp = h('div', { class: `stamp stamp-big stamp-${r.stage} pop`, 'aria-hidden': 'true' }, STAMP_ICONS[r.stage]);
+  stamp.style.setProperty('--hue', String(spotHue(r.spot.id)));
   const parts = [
-    h('div', { class: `stamp stamp-big stamp-${r.stage} pop`, 'aria-hidden': 'true' }, STAMP_ICONS[r.stage]),
+    stamp,
     h('h2', { id: 'modal-title' }, r.stageUp ? (r.visits === 1 ? 'はじめてのスタンプ！' : 'スタンプが成長しました！') : '来訪を記録しました'),
     h('p', {}, `${r.spot.name}`),
     h('p', { class: 'small muted' }, `来訪 ${r.visits} 回目・スタンプ「${stageName}」${r.locationKnown ? '' : '（位置不明で記録）'}`),
   ];
+  if (r.seasonComplete) parts.push(h('div', { class: 'rank-up' }, '🌸🌻🍁❄️ 四季コンプリート！この場所の四季を知る人になりました'));
   for (const c of r.completedRoutes) {
     parts.push(h('div', { class: 'route-done' }, `🧭 回遊ルート「${c.name}」を今月制覇しました！`));
   }
@@ -470,15 +544,25 @@ function celebrate(r) {
   if (r.rankUp) {
     parts.push(h('div', { class: 'rank-up' }, `✦ アプリが「${r.rankName}」仕様になりました ✦`));
   }
+  // 来訪の後の導線：思い出を残す・ひとこと（UI/UX の改善）
+  const memoBtn = h('button', { type: 'button', class: 'btn btn-accent btn-block' }, '📷 思い出とひとことを残す');
+  memoBtn.addEventListener('click', () => openMemoryEditor({ id: r.visitId, spotName: r.spot.name, date: r.visitDate }));
+  parts.push(memoBtn);
   if (r.rewards.length) parts.push(h('a', { class: 'btn btn-ghost btn-block', href: '#/rewards', onclick: closeModal }, '🎁 特典を見る'));
   openModal(...parts);
 }
 
+const KIND_LABEL = { route: '回遊ボーナス', event: 'イベント特典', season: '四季コンプリート', stamp: '再訪ボーナス' };
+const KIND_ICON = { route: '🧭', event: '🎐', season: '🍁', stamp: '🏅' };
+
 function couponTicket(w, extra) {
-  return h('div', { class: `ticket ${w.used ? 'used' : ''}` },
-    h('div', { class: 'ticket-kind' }, { route: '回遊ボーナス', event: 'イベント特典', stamp: '再訪ボーナス' }[w.kind] || '特典'),
+  const daysLeft = w.expiresAt && me ? Math.round((Date.parse(w.expiresAt) - Date.parse(me.date)) / 864e5) : null;
+  return h('div', { class: `ticket ${w.used ? 'used' : ''} ${w.expired ? 'expired' : ''} kind-${w.kind}` },
+    h('div', { class: 'ticket-kind' }, KIND_LABEL[w.kind] || '特典'),
     h('div', { class: 'ticket-title' }, `称号：${w.title}`),
     h('div', { class: 'ticket-coupon' }, `🎁 ${w.coupon}`),
+    w.expiresAt && !w.used ? h('div', { class: `ticket-exp ${!w.expired && daysLeft !== null && daysLeft <= 14 ? 'soon' : ''}` },
+      w.expired ? `有効期限切れ（${fmtDate(w.expiresAt)}）` : `有効期限：${fmtDate(w.expiresAt)}${daysLeft !== null && daysLeft <= 14 ? `（あと${daysLeft}日）` : ''}`) : null,
     extra || null);
 }
 
@@ -487,85 +571,134 @@ async function renderRewards() {
   const pp = await api('GET', '/api/passport');
   me = pp.me;
   applyRank();
-  const unused = pp.rewards.filter((w) => !w.used);
+  const usable = pp.rewards.filter((w) => !w.used && !w.expired);
+  const expired = pp.rewards.filter((w) => !w.used && w.expired);
   const used = pp.rewards.filter((w) => w.used);
 
-  const ticketWithButton = (w) => {
-    if (w.used) return couponTicket(w, h('div', { class: 'small muted' }, '使用済み'));
-    const btn = h('button', { type: 'button', class: 'btn btn-small btn-accent' }, '使用済みにする');
-    btn.addEventListener('click', async () => {
-      if (!confirm(`「${w.coupon}」を使用済みにしますか？\nお店の方に画面を見せてから押してください。`)) return;
-      try {
-        await api('POST', `/api/rewards/${w.id}/use`);
-        toast('使用済みにしました', 'success');
-        renderRewards();
-      } catch (e) { toast(e.message, 'error'); }
-    });
-    return couponTicket(w, btn);
+  const usableTicket = (w) => {
+    const show = h('button', { type: 'button', class: 'btn btn-small btn-accent' }, 'お店で見せる');
+    show.addEventListener('click', () => presentReward(w, renderRewards));
+    return couponTicket(w, h('div', { class: 'row-actions' }, show));
   };
 
-  view.replaceChildren(
+  view.replaceChildren(...[
     h('h1', { class: 'page-title' }, '特典'),
-    h('p', { class: 'muted small' }, 'スタンプの成長や回遊ルートの制覇でもらえる、事業者からの特典です。お店で画面を見せて使ってください。'),
+    h('p', { class: 'muted small' }, 'スタンプの成長・回遊ルートの制覇・季節のイベント・四季コンプリートでもらえる、事業者からの特典です。「お店で見せる」を押して、画面をお店の方に見せてください。'),
     h('section', { class: 'card' },
-      h('h2', {}, `使える特典（${unused.length}）`),
-      unused.length ? h('div', { class: 'tickets' }, unused.map(ticketWithButton)) : emptyNote('来訪してスタンプを育てると特典がもらえます')),
-    used.length ? h('section', { class: 'card' },
-      h('h2', {}, `使用済み（${used.length}）`),
-      h('div', { class: 'tickets' }, used.map(ticketWithButton))) : '');
+      h('h2', {}, `使える特典（${usable.length}）`),
+      usable.length ? h('div', { class: 'tickets' }, usable.map(usableTicket)) : emptyNote('来訪してスタンプを育てると特典がもらえます')),
+    expired.length ? h('details', { class: 'card' }, h('summary', {}, `有効期限切れ（${expired.length}）`), h('div', { class: 'tickets' }, expired.map((w) => couponTicket(w)))) : null,
+    used.length ? h('details', { class: 'card' },
+      h('summary', {}, `使用済み（${used.length}）`),
+      h('div', { class: 'tickets' }, used.map((w) => couponTicket(w, h('div', { class: 'small muted' }, `使用済み・${new Date(w.usedAt).toLocaleDateString('ja-JP')}`))))) : null,
+  ].filter(Boolean));
 }
 
-// ---------------- マイパスポート ----------------
-async function renderPassport() {
-  const [pp, wishes] = await Promise.all([api('GET', '/api/passport'), api('GET', '/api/wishes')]);
+// ---------------- マイパスポート（タブ：スタンプ／物語／称号／次やりたい） ----------------
+const PASSPORT_TABS = [['stamps', 'スタンプ'], ['story', '物語'], ['titles', '称号'], ['wishes', '次やりたい']];
+
+async function renderPassport(tabArg) {
+  const [pp, wishes, story] = await Promise.all([api('GET', '/api/passport'), api('GET', '/api/wishes'), api('GET', '/api/story')]);
   me = pp.me;
   applyRank();
   const stages = me.stampStages;
+  let tab = PASSPORT_TABS.some(([k]) => k === tabArg) ? tabArg : (store.get('passport:tab') || 'stamps');
+  const body = h('div', {});
+  const tabs = h('div', { class: 'seg', role: 'tablist', 'aria-label': 'パスポートの切り替え' });
 
-  // 称号は名前だけの一覧（古い順）
-  const titles = [...pp.rewards].sort((a, b) => a.id - b.id);
-  const titleList = titles.length
-    ? h('ul', { class: 'title-list' }, titles.map((w) => h('li', { class: `title-${w.kind}` },
-      h('span', { 'aria-hidden': 'true' }, w.kind === 'route' ? '🧭' : '🏅'), w.title)))
-    : emptyNote('来訪すると称号がもらえます');
+  function drawTabs() {
+    tabs.replaceChildren(...PASSPORT_TABS.map(([k, label]) => h('button', {
+      type: 'button', role: 'tab', 'aria-selected': String(k === tab), class: k === tab ? 'active' : '',
+      onclick: () => { tab = k; store.set('passport:tab', k); drawTabs(); draw(); },
+    }, label)));
+  }
 
-  const wishList = wishes.length ? h('ul', { class: 'list' }, wishes.map((w) => {
-    const doneBtn = h('button', { type: 'button', class: 'btn btn-small btn-ghost' }, w.done ? '戻す' : 'かなえた');
-    doneBtn.addEventListener('click', async () => {
-      try { await api('PATCH', `/api/wishes/${w.id}`, { done: !w.done }); renderPassport(); } catch (e) { toast(e.message, 'error'); }
-    });
-    const delBtn = h('button', { type: 'button', class: 'btn btn-small btn-link' }, '削除');
-    delBtn.addEventListener('click', async () => {
-      if (!confirm('この「次やりたい」を削除しますか？')) return;
-      try { await api('DELETE', `/api/wishes/${w.id}`); renderPassport(); } catch (e) { toast(e.message, 'error'); }
-    });
-    return h('li', { class: w.done ? 'done' : (w.month === currentMonth() ? 'now' : '') },
-      h('div', { class: 'item-head' }, h('span', { class: 'badge' }, `${w.month}月`), w.done ? h('span', { class: 'badge badge-done' }, 'かなえた') : null),
-      h('strong', {}, w.itemTitle || w.memo),
-      h('div', { class: 'small muted' }, w.spotName, w.itemTitle && w.memo ? ` ― ${w.memo}` : ''),
-      h('div', { class: 'row-actions' }, doneBtn, delBtn));
-  })) : emptyNote('イベントから「次やりたい」を保存しましょう');
+  // スタンプ帳（スポットごとの色・四季・成長）
+  function stampsView() {
+    const four = pp.spots.filter((s) => s.seasons.length === 4).length;
+    return h('section', { class: 'card' },
+      h('div', { class: 'card-head' }, h('h2', {}, 'スタンプ帳'), h('span', { class: 'small muted' }, `四季コンプリート ${four}/${pp.spots.length}`)),
+      h('div', { class: 'stamp-grid' }, pp.spots.map((s) => {
+        const st = h('div', { class: `stamp stamp-${s.stage} ${s.seasons.length === 4 ? 'stamp-four' : ''}`, 'aria-hidden': 'true' }, STAMP_ICONS[s.stage]);
+        st.style.setProperty('--hue', String(spotHue(s.id)));
+        return h('a', { href: `#/spot/${s.id}`, class: 'stamp-cell' },
+          st,
+          h('div', { class: 'stamp-name' }, s.name),
+          h('div', { class: 'small muted' }, s.stage > 0 ? `${stages[s.stage - 1].name}・${s.visits}回` : '未訪問'),
+          h('div', { class: 'mini-seasons', 'aria-label': `訪れた季節：${s.seasons.join('・') || 'なし'}` },
+            SEASON_ORDER.map((x) => h('span', { class: s.seasons.includes(x) ? 'on' : '' }, SEASON_ICON[x]))));
+      })));
+  }
 
+  // あなたと N西の物語（思い出アルバム）
+  function storyView() {
+    if (!story.visits.length) return h('section', { class: 'card' }, emptyNote('来訪すると、ここに旅の物語がたまっていきます'));
+    return h('section', { class: 'card' },
+      h('h2', {}, 'あなたと N西の物語'),
+      h('ol', { class: 'timeline' }, story.visits.map((v) => {
+        const edit = h('button', { type: 'button', class: 'btn btn-small btn-ghost' }, v.memo || v.hasPhoto || v.rating ? '編集' : '📷 思い出を残す');
+        edit.addEventListener('click', () => openMemoryEditor(v, () => renderPassport('story')));
+        return h('li', { class: 'tl-item' },
+          h('div', { class: 'tl-date' }, fmtDate(v.date)),
+          h('div', { class: 'tl-body' },
+            h('a', { href: `#/spot/${v.spotId}`, class: 'tl-spot' }, v.spotName),
+            v.hasPhoto ? h('img', { class: 'tl-photo', src: `/api/visits/${v.id}/photo?v=${encodeURIComponent(v.memo || '')}${Date.now()}`, alt: `${v.spotName}の思い出の写真`, loading: 'lazy' }) : null,
+            v.memo ? h('p', { class: 'tl-memo' }, v.memo) : null,
+            v.rating ? h('div', { class: 'small' }, 'また来たい度 ', h('span', { class: 'stars-view' }, '★'.repeat(v.rating) + '☆'.repeat(5 - v.rating)), v.comment ? ` ―「${v.comment}」` : '') : null,
+            h('div', { class: 'row-actions' }, edit)));
+      })));
+  }
+
+  // 称号の飾り棚
+  function titlesView() {
+    const titles = [...pp.rewards].sort((a, b) => a.id - b.id);
+    if (!titles.length) return h('section', { class: 'card' }, emptyNote('来訪すると称号がもらえます'));
+    const groups = ['season', 'route', 'event', 'stamp'].map((k) => [k, titles.filter((t) => t.kind === k)]).filter(([, l]) => l.length);
+    return h('section', { class: 'card shelf' },
+      h('h2', {}, `称号の飾り棚（${titles.length}）`),
+      groups.map(([k, list]) => h('div', { class: 'shelf-row' },
+        h('h3', {}, `${KIND_ICON[k]} ${KIND_LABEL[k]}（${list.length}）`),
+        h('ul', { class: 'shelf-items' }, list.map((t) => h('li', { class: `medal medal-${k}` }, t.title))))));
+  }
+
+  function wishesView() {
+    return h('section', { class: 'card' },
+      h('div', { class: 'card-head' }, h('h2', {}, '次はこれをしたい'), h('a', { href: '#/calendar', class: 'small' }, '📅 旅カレンダー')),
+      wishes.length ? h('ul', { class: 'list' }, wishes.map((w) => {
+        const doneBtn = h('button', { type: 'button', class: 'btn btn-small btn-ghost' }, w.done ? '戻す' : 'かなえた');
+        doneBtn.addEventListener('click', async () => {
+          try { await api('PATCH', `/api/wishes/${w.id}`, { done: !w.done }); renderPassport('wishes'); } catch (e) { toast(e.message, 'error'); }
+        });
+        const delBtn = h('button', { type: 'button', class: 'btn btn-small btn-link' }, '削除');
+        delBtn.addEventListener('click', async () => {
+          if (!confirm('この「次やりたい」を削除しますか？')) return;
+          try { await api('DELETE', `/api/wishes/${w.id}`); renderPassport('wishes'); } catch (e) { toast(e.message, 'error'); }
+        });
+        return h('li', { class: w.done ? 'done' : (w.month === currentMonth() ? 'now' : '') },
+          h('div', { class: 'item-head' }, h('span', { class: 'badge' }, `${w.month}月`), w.done ? h('span', { class: 'badge badge-done' }, 'かなえた') : null),
+          h('strong', {}, w.itemTitle || w.memo),
+          h('div', { class: 'small muted' }, w.spotName, w.itemTitle && w.memo ? ` ― ${w.memo}` : ''),
+          h('div', { class: 'row-actions' }, doneBtn, delBtn));
+      })) : emptyNote('イベントから「次やりたい」を保存しましょう'));
+  }
+
+  function draw() {
+    body.replaceChildren({ stamps: stampsView, story: storyView, titles: titlesView, wishes: wishesView }[tab]());
+  }
+
+  drawTabs();
+  draw();
   view.replaceChildren(
     h('section', { class: 'passport-cover' },
       h('div', { class: 'cover-crest', 'aria-hidden': 'true' }, '✦'),
       h('div', { class: 'cover-title' }, '旅の続きパスポート'),
       h('div', { class: 'cover-name' }, me.nickname),
       h('div', { class: 'cover-rank' }, me.rank > 0 ? `${me.rankName}仕様` : 'はじめての旅'),
-      h('div', { class: 'small' }, `回遊 ${me.completions} 周`)),
-    h('section', { class: 'card' },
-      h('h2', {}, 'スタンプ'),
-      h('div', { class: 'stamp-grid' }, pp.spots.map((s) => h('a', { href: `#/spot/${s.id}`, class: 'stamp-cell' },
-        h('div', { class: `stamp stamp-${s.stage}`, 'aria-hidden': 'true' }, STAMP_ICONS[s.stage]),
-        h('div', { class: 'stamp-name' }, s.name),
-        h('div', { class: 'small muted' }, s.stage > 0 ? `${stages[s.stage - 1].name}・${s.visits}回` : '未訪問'))))),
-    h('section', { class: 'card' }, h('h2', {}, `集めた称号（${titles.length}）`), titleList),
-    h('section', { class: 'card' }, h('h2', {}, '次はこれをしたい'), wishList),
-    h('section', { class: 'card' },
-      h('h2', {}, '来訪の記録'),
-      pp.visits.length ? h('ul', { class: 'list compact' }, pp.visits.map((v) => h('li', {},
-        h('span', {}, fmtDate(v.date)), ' ', h('strong', {}, v.spotName),
-        v.locationKnown ? null : h('span', { class: 'small muted' }, '（位置不明）')))) : emptyNote('まだ記録がありません')));
+      h('div', { class: 'small' }, `回遊 ${me.completions} 周・来訪 ${story.visits.length} 回`),
+      h('div', { class: 'cover-links' },
+        h('a', { href: '#/review' }, '📖 年間ふりかえり'),
+        h('a', { href: '#/calendar' }, '📅 旅カレンダー'))),
+    tabs, body);
 }
 
 // ---------------- デモ用の日付 ----------------

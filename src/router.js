@@ -88,6 +88,11 @@ function createHandler(ctx) {
       if (route.needAuth && !user) throw new HttpError(401, 'ログインしてください');
       const body = isWrite ? await readJson(req, route.bodyLimit) : {};
       const out = await route.handler(ctx, { user, token, params, body, query: url.searchParams });
+      if (out.raw) {
+        // 本人だけが見られる写真など（設計書 18.3）
+        res.writeHead(200, { 'Content-Type': out.type, 'Cache-Control': 'private, no-store', ...SECURITY_HEADERS });
+        return res.end(out.raw);
+      }
       sendJson(res, out.status || 200, out.body, out.headers);
     } catch (e) {
       if (e instanceof HttpError) return sendJson(res, e.status, { error: e.message });

@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS route_completions(
   UNIQUE(user_id, route_id, year_month));
 CREATE TABLE IF NOT EXISTS rewards(
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL CHECK(kind IN ('stamp','route','event')),
+  kind TEXT NOT NULL CHECK(kind IN ('stamp','route','event','season')),
   spot_id INTEGER NULL, route_id INTEGER NULL, stage INTEGER NULL, year_month TEXT NULL,
   title TEXT NOT NULL, coupon TEXT NOT NULL, used_at TEXT NULL, created_at TEXT NOT NULL,
   item_id INTEGER NULL);
@@ -92,30 +92,54 @@ function migrate(db) {
     if (!itemCols.has(name)) db.exec(`ALTER TABLE seasonal_items ADD COLUMN ${name} ${type}`);
   }
 
-  // rewards：kind に 'event'、item_id を追加（CHECK は変えられないので表を作り直す）
+  // rewards：kind に 'event'（17 章）・'season'（18 章）、item_id を追加（CHECK は変えられないので表を作り直す）
   const rewardsSql = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'rewards'").get().sql;
-  if (!rewardsSql.includes("'event'")) {
+  if (!rewardsSql.includes("'season'")) {
+    const base = 'id, user_id, kind, spot_id, route_id, stage, year_month, title, coupon, used_at, created_at';
     rebuild(db, 'rewards', `CREATE TABLE rewards(
       id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      kind TEXT NOT NULL CHECK(kind IN ('stamp','route','event')),
+      kind TEXT NOT NULL CHECK(kind IN ('stamp','route','event','season')),
       spot_id INTEGER NULL, route_id INTEGER NULL, stage INTEGER NULL, year_month TEXT NULL,
       title TEXT NOT NULL, coupon TEXT NOT NULL, used_at TEXT NULL, created_at TEXT NOT NULL,
       item_id INTEGER NULL)`,
-    'id, user_id, kind, spot_id, route_id, stage, year_month, title, coupon, used_at, created_at');
+    rewardsSql.includes('item_id') ? `${base}, item_id` : base);
     db.exec('CREATE INDEX IF NOT EXISTS idx_rewards_user ON rewards(user_id)');
   }
 
-  // お知らせ：対象（target）と送信日時（send_at）を追加し、イベントを任意にする
+  // お知らせ：対象（target：followers を含む）と送信日時（send_at）、イベントは任意
   const NOTICES = `CREATE TABLE biz_notices(
       id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id),
       seasonal_item_id INTEGER NULL REFERENCES seasonal_items(id) ON DELETE CASCADE,
-      target TEXT NOT NULL DEFAULT 'savers' CHECK(target IN ('savers','dormant','near')),
+      target TEXT NOT NULL DEFAULT 'savers' CHECK(target IN ('savers','dormant','near','followers')),
       message TEXT NOT NULL, send_at TEXT NOT NULL, created_at TEXT NOT NULL)`;
   const nRow = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'biz_notices'").get();
   if (!nRow) db.exec(NOTICES);
   else if (!nRow.sql.includes('send_at')) {
-    rebuild(db, 'biz_notices', NOTICES, 'id, business_id, seasonal_item_id, message, created_at', 'id, business_id, seasonal_item_id, message, created_at, created_at');
+    rebuild(db, 'biz_notices', NOTICES, 'id, business_id, seasonal_item_id, message, created_at, send_at',
+      'id, business_id, seasonal_item_id, message, created_at, created_at');
+  } else if (!nRow.sql.includes("'followers'")) {
+    rebuild(db, 'biz_notices', NOTICES, 'id, business_id, seasonal_item_id, target, message, send_at, created_at');
   }
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS follows(
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      spot_id INTEGER NOT NULL REFERENCES spots(id), created_at TEXT NOT NULL,
+      PRIMARY KEY(user_id, spot_id));
+    CREATE INDEX IF NOT EXISTS idx_follows_spot ON follows(spot_id);
+    CREATE TABLE IF NOT EXISTS feedback(
+      id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      spot_id INTEGER NOT NULL REFERENCES spots(id), visit_id INTEGER NOT NULL UNIQUE REFERENCES visits(id) ON DELETE CASCADE,
+      rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5), comment TEXT NULL, created_at TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS idx_feedback_spot ON feedback(spot_id, created_at);
+    CREATE TABLE IF NOT EXISTS visit_memories(
+      visit_id INTEGER PRIMARY KEY REFERENCES visits(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      memo TEXT NULL, image TEXT NULL, updated_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS notice_reads(
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      notice_id INTEGER NOT NULL, read_at TEXT NOT NULL,
+      PRIMARY KEY(user_id, notice_id));
+  `);
   db.exec(`
     CREATE TABLE IF NOT EXISTS biz_notice_recipients(
       notice_id INTEGER NOT NULL REFERENCES biz_notices(id) ON DELETE CASCADE,
@@ -131,8 +155,10 @@ function migrate(db) {
  * @param cols 古い表から読む列 / @param selectCols 新しい表に入れる値（省略時は cols）
  */
 function rebuild(db, table, createSql, cols, selectCols = cols) {
-  const insertCols = selectCols === cols ? cols : `${cols}, send_at`;
+  const insertCols = cols;
   db.exec('PRAGMA foreign_keys = OFF');
+  // 名前を変えたときに、他の表の参照先（REFERENCES）が書き換わらないようにする
+  db.exec('PRAGMA legacy_alter_table = ON');
   try {
     tx(db, () => {
       db.exec(`ALTER TABLE ${table} RENAME TO ${table}_old`);
@@ -141,6 +167,7 @@ function rebuild(db, table, createSql, cols, selectCols = cols) {
       db.exec(`DROP TABLE ${table}_old`);
     });
   } finally {
+    db.exec('PRAGMA legacy_alter_table = OFF');
     db.exec('PRAGMA foreign_keys = ON');
   }
 }
