@@ -3,28 +3,35 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#2f6f5e">
+<meta name="theme-color" content="#0a6ebd">
 <title>旅の続きパスポート</title>
 <link rel="stylesheet" href="/css/app.css">
 <link rel="stylesheet" href="/css/user.css">
+<link rel="stylesheet" href="/css/design.css">
 <script src="/vendor/jsQR.js" defer></script>
 <script type="module" src="/js/app.js"></script>
 </head>
 <body data-rank="0">
 <header class="app-header" id="header" hidden>
-  <div class="brand">
-    <span class="brand-mark" aria-hidden="true">✦</span>
-    <div>
-      <div class="brand-title">旅の続きパスポート</div>
-      <div class="brand-sub" id="rank-label"></div>
-    </div>
+  <button class="icon-btn" id="menu-btn" type="button" aria-label="メニュー" aria-expanded="false">
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+  </button>
+  <div class="header-title">
+    <h1 class="page-name" id="page-name">ホーム</h1>
+    <div class="brand-sub" id="rank-label"></div>
   </div>
   <div class="header-right">
     <a class="date-chip" id="date-chip" href="#/demo" title="デモ用の日付を変更"></a>
-    <a class="icon-btn bell" id="bell" href="#/notices" aria-label="お知らせ"><span aria-hidden="true">🔔</span><span class="bell-count" id="bell-count" hidden></span></a>
-    <button class="icon-btn" id="menu-btn" type="button" aria-label="メニュー" aria-expanded="false">☰</button>
+    <a class="icon-btn bell" id="bell" href="#/notices" aria-label="お知らせ">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+      <span class="bell-count" id="bell-count" hidden></span>
+    </a>
   </div>
   <nav class="menu" id="menu" hidden>
+    <a href="#/home">ホーム</a>
+    <a href="#/events">季節のイベント</a>
+    <a href="#/calendar">旅カレンダー</a>
+    <a href="#/review">年間ふりかえり</a>
     <a href="#/demo">デモ用の日付</a>
     <a href="#/business">事業者画面（デモ）</a>
     <button type="button" id="logout-btn">ログアウト</button>
@@ -34,11 +41,19 @@
 <main id="view" class="view" tabindex="-1"></main>
 
 <nav class="tabbar" id="tabbar" hidden aria-label="メインメニュー">
-  <a href="#/home" data-tab="home"><span aria-hidden="true">🏠</span>ホーム</a>
-  <a href="#/events" data-tab="events"><span aria-hidden="true">🎐</span>イベント</a>
-  <a href="#/checkin" data-tab="checkin" class="tab-main" aria-label="来訪の記録（カメラが起動します）"><span class="tab-main-icon" aria-hidden="true">📷</span>来訪の記録</a>
-  <a href="#/rewards" data-tab="rewards"><span aria-hidden="true">🎁</span>特典</a>
-  <a href="#/passport" data-tab="passport"><span aria-hidden="true">📖</span>パスポート</a>
+  <a href="#/home" data-tab="home">
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>ホーム</a>
+  <a href="#/spots" data-tab="spots">
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>スポット</a>
+  <a href="#/checkin" data-tab="checkin" class="tab-main" aria-label="来訪の記録（カメラが起動します）">
+    <span class="tab-main-icon" aria-hidden="true">
+      <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v1M14 20h1M17 17h4v4h-4"/></svg>
+      <b>GET</b>
+    </span>来訪の記録</a>
+  <a href="#/rewards" data-tab="rewards">
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13M12 8c-2-4-6-4-6-1.5S9 8 12 8zm0 0c2-4 6-4 6-1.5S15 8 12 8z"/></svg>特典</a>
+  <a href="#/passport" data-tab="passport">
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h10a3 3 0 0 1 3 3v15H9a3 3 0 0 1-3-3z"/><circle cx="12.5" cy="11" r="3"/><path d="M10 17h5"/></svg>パスポート</a>
 </nav>
 
 <div class="modal-backdrop" id="modal" hidden>

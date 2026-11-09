@@ -226,8 +226,8 @@ export async function renderReview(view, me, year) {
 }
 
 // ---------------- はじめての人向けの案内 ----------------
-export function maybeOnboarding() {
-  if (store.get('onboarded')) return;
+export function maybeOnboarding(force = false) {
+  if (!force && store.get('onboarded')) return;
   store.set('onboarded', '1');
   const steps = [
     ['📷', 'スポットで QR を読み取る', '中央の「来訪の記録」を押すと、すぐにカメラが起動します。'],

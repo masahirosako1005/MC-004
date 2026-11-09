@@ -3,6 +3,7 @@ import { h, api, ApiError, toast, openModal, closeModal, store, STAMP_ICONS, sea
 import { startScanner, stopScanner, parseQr, getLocation } from './qr.js';
 import { renderBusiness } from './business.js';
 import { eventCard, CATEGORY_ICONS } from './eventCard.js';
+import { icon } from './icons.js';
 import {
   nextStepsCard, routeMap, openMemoryEditor, presentReward, renderNotices, renderCalendar, renderReview, maybeOnboarding,
   spotHue, SEASON_ORDER, SEASON_ICON,
@@ -47,6 +48,7 @@ const currentMonth = () => Number(me.date.slice(5, 7));
 // ---------------- 画面の切り替え ----------------
 const VIEWS = {
   home: renderHome,
+  spots: renderSpots,
   events: renderEvents,
   spot: renderSpot,
   checkin: renderCheckin,
@@ -60,7 +62,14 @@ const VIEWS = {
 // 以前の URL は新しい画面へ
 const ALIASES = { seasonal: 'events', routes: 'home' };
 
-function setChrome(loggedIn, tab) {
+// ヘッダー中央に出す画面名
+const PAGE_NAMES = {
+  home: 'ホーム', spots: 'スポット', events: 'スポット', spot: 'スポット', checkin: '来訪の記録', rewards: '特典', passport: 'パスポート',
+  demo: 'デモ用の日付', notices: 'お知らせ', calendar: '旅カレンダー', review: '年間ふりかえり', business: '事業者画面',
+};
+
+function setChrome(loggedIn, tab, name) {
+  document.getElementById('page-name').textContent = PAGE_NAMES[name || tab] || '旅の続きパスポート';
   document.getElementById('header').hidden = !loggedIn;
   document.getElementById('tabbar').hidden = !loggedIn;
   document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
@@ -72,7 +81,7 @@ async function route() {
   const [name = 'home', arg] = location.hash.replace(/^#\/?/, '').split('/');
   if (name === 'business') {
     // 事業者画面は認証なしのデモ機能
-    setChrome(!!me, '');
+    setChrome(!!me, '', 'business');
     return show(() => renderBusiness(view));
   }
   if (!me) {
@@ -87,7 +96,7 @@ async function route() {
   if (ALIASES[name]) { location.hash = `#/${ALIASES[name]}`; return; }
   const fn = VIEWS[name];
   if (!fn) { location.hash = '#/home'; return; }
-  setChrome(true, { spot: 'events', calendar: 'passport', review: 'passport', notices: 'home' }[name] || name);
+  setChrome(true, { spot: 'spots', events: 'spots', calendar: 'passport', review: 'passport', notices: 'home' }[name] || name, name);
   return show(() => fn(arg));
 }
 
@@ -218,6 +227,13 @@ async function renderHome() {
     : null;
 
   view.replaceChildren(...[
+    heroCarousel(month, seasonal.items.length),
+    h('div', { class: 'period-box' }, `${fmtDateW(me.date)}・${s.name}のN西${me.isDemoDate ? '（デモ用の日付）' : ''}`),
+    h('div', { class: 'quick-icons' },
+      h('button', { type: 'button', onclick: showAbout }, icon('info'), '概要'),
+      h('button', { type: 'button', onclick: () => maybeOnboarding(true) }, icon('help'), '遊び方'),
+      h('a', { href: '#/calendar' }, icon('calendar'), 'カレンダー')),
+    h('a', { class: 'btn btn-primary btn-block btn-big', href: '#/checkin' }, '来訪を記録する'),
     h('p', { class: 'greeting' }, GREETINGS[me.rank](me.nickname)),
     nextStepsCard(steps),
     shopNotices, banner,
@@ -239,6 +255,109 @@ async function renderHome() {
     }
   }
   maybeOnboarding();
+}
+
+// ---------------- ホーム：キービジュアル（スライド） ----------------
+const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
+function fmtDateW(d) {
+  const [y, m, dd] = d.split('-').map(Number);
+  return `${y}年${m}月${dd}日（${WEEK[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]}）`;
+}
+
+let heroTimer = 0;
+function heroCarousel(month, eventCount) {
+  const slides = [
+    { img: '/img/hero-1.png', href: '#/spots', kicker: 'N西市 旅の続きパスポート', title: 'めぐるほど、\nN西市が好きになる。', sub: '旅する、つながる、また、ここで。' },
+    { img: '/img/hero-2.png', href: '#/events', kicker: `${month}月の季節のイベント`, title: `いまだけの楽しみが\n${eventCount}件あります`, sub: 'イベントを見る ›' },
+    { img: '/img/hero-3.png', href: '#/spots/map', kicker: '回遊ルート', title: '灯りをたどって、\n町をめぐる夜へ。', sub: 'マップを見る ›' },
+    { img: '/img/hero-4.png', href: '#/passport', kicker: '四季コンプリート', title: '同じ場所の、\n四つの季節に出会う。', sub: 'スタンプ帳を見る ›' },
+  ];
+  const track = h('div', { class: 'hero-track', 'aria-roledescription': 'スライド', 'aria-label': 'おすすめ' },
+    slides.map((x, i) => h('a', { class: 'hero-slide', href: x.href, 'aria-label': `${i + 1}/${slides.length}：${x.title.replace('\n', '')}` },
+      h('img', { src: x.img, alt: '', loading: i ? 'lazy' : 'eager' }),
+      h('div', { class: 'hero-copy' }, h('div', { class: 'hero-kicker' }, x.kicker),
+        h('div', { class: 'hero-title' }, x.title.split('\n').flatMap((t, k) => (k ? [h('br'), t] : [t])))),
+      h('div', { class: 'hero-sub' }, x.sub))));
+  const dots = h('div', { class: 'hero-dots', role: 'tablist', 'aria-label': 'スライドの切り替え' });
+  let cur = 0;
+  const go = (i) => { cur = (i + slides.length) % slides.length; track.scrollTo({ left: track.clientWidth * cur, behavior: 'smooth' }); };
+  const drawDots = () => dots.replaceChildren(...slides.map((_, i) => h('button', {
+    type: 'button', role: 'tab', class: i === cur ? 'on' : '', 'aria-selected': String(i === cur), 'aria-label': `${i + 1}枚目`,
+    onclick: () => { go(i); restart(); },
+  })));
+  track.addEventListener('scroll', () => {
+    const i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
+    if (i !== cur) { cur = i; drawDots(); }
+  }, { passive: true });
+  // 5 秒ごとに次のスライドへ（操作したら数え直す。動きを減らす設定のときは自動で送らない）
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function restart() {
+    clearInterval(heroTimer);
+    if (reduce) return;
+    heroTimer = setInterval(() => { if (!document.body.contains(track)) { clearInterval(heroTimer); return; } go(cur + 1); }, 5000);
+  }
+  drawDots();
+  restart();
+  return h('section', { class: 'hero' }, track, dots);
+}
+
+function showAbout() {
+  openModal(
+    h('h2', { id: 'modal-title' }, '旅の続きパスポートとは'),
+    h('p', { class: 'left' }, '一度訪れた場所に「また来たい理由」をつくるパスポートです。N西市のスポットで QR コードを読み取ると、スタンプが育ち、特典や称号がもらえます。'),
+    h('ul', { class: 'list left' },
+      h('li', {}, '🌱 来るたびにスタンプが成長（芽 → 若葉 → つぼみ → 花 → 実り）'),
+      h('li', {}, '🧭 同じ月にルートのスポットをすべて回ると「制覇」'),
+      h('li', {}, '🍁 同じ場所の四季すべてに来ると「四季コンプリート」'),
+      h('li', {}, '✦ 回遊を重ねるほど、アプリ自体が特別仕様に')));
+}
+
+// ---------------- スポット（マップ／リスト／イベント） ----------------
+/** スポット画面の上部タブ */
+function spotTabs(active) {
+  return h('nav', { class: 'utabs', 'aria-label': 'スポットの表示' },
+    [['map', 'マップ', '#/spots/map'], ['list', 'リスト', '#/spots'], ['events', 'イベント', '#/events']]
+      .map(([k, label, href]) => h('a', { href, class: k === active ? 'on' : '', 'aria-current': k === active ? 'page' : null }, label)));
+}
+
+async function renderSpots(sub) {
+  const mode = sub === 'map' ? 'map' : 'list';
+  const [spots, mapData] = await Promise.all([api('GET', '/api/spots'), api('GET', '/api/map')]);
+  const stages = me.stampStages;
+  let course = Number(store.get('spots:course')) || 0; // 0 = すべてのコース
+  if (course && !mapData.routes.some((r) => r.id === course)) course = 0;
+
+  const routesOf = (id) => mapData.routes.filter((r) => r.spotIds.includes(id));
+  const sel = h('select', { 'aria-label': 'コースで絞り込む' },
+    h('option', { value: 0 }, 'すべてのコース'),
+    mapData.routes.map((r) => h('option', { value: r.id, selected: r.id === course }, r.name)));
+  const pill = h('label', { class: 'course-pill' }, sel, h('span', { 'aria-hidden': 'true' }, '▼'));
+  const body = h('div', {});
+
+  function draw() {
+    if (mode === 'map') {
+      body.replaceChildren(routeMap(mapData, course || (mapData.routes[0] && mapData.routes[0].id)));
+      return;
+    }
+    const route = mapData.routes.find((r) => r.id === course);
+    const shown = route ? spots.filter((s) => route.spotIds.includes(s.id)) : spots;
+    body.replaceChildren(h('ul', { class: 'spot-list' }, shown.map((s, i) => {
+      const img = h('img', { src: `/img/spot-${s.id}.png`, alt: '', loading: 'lazy' });
+      img.addEventListener('error', () => img.remove());
+      const no = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮'[i] || `${i + 1}.`;
+      return h('li', {}, h('a', { href: `#/spot/${s.id}`, class: `spot-row ${s.visits ? 'visited' : ''}` },
+        h('div', { class: 'spot-thumb' }, img, s.stage ? h('span', { class: 'stamp-badge', title: stages[s.stage - 1].name }, STAMP_ICONS[s.stage]) : null),
+        h('div', {},
+          h('div', { class: 'spot-row-title' }, `${no}${s.name}`),
+          h('div', { class: 'spot-row-tags' },
+            routesOf(s.id).map((r) => h('span', { class: 'badge' }, r.name)),
+            h('span', { class: 'badge' }, s.stage ? `${stages[s.stage - 1].name}・${s.visits}回` : '未訪問'))),
+        h('span', { class: 'spot-row-go', 'aria-hidden': 'true' }, '›')));
+    })));
+  }
+  sel.addEventListener('change', () => { course = Number(sel.value); store.set('spots:course', String(course)); draw(); });
+  draw();
+  view.replaceChildren(spotTabs(mode), pill, body);
 }
 
 // ---------------- ホームの回遊ルート（横スクロールで選ぶ） ----------------
@@ -347,7 +466,7 @@ async function renderEvents() {
       h('div', { class: `season-strip season-${s.key}` }, `${s.icon} ${month}月の季節のイベント${month === currentMonth() ? '（今月）' : ''}${category ? `・${category}` : ''}`),
       items.length ? h('div', { class: 'cards' }, items.map(itemCard)) : emptyNote(when !== 'all' ? '条件に合うイベントはありません' : category ? 'このカテゴリのイベントはありません' : 'この月の季節のイベントはまだありません'));
   }
-  view.replaceChildren(h('h1', { class: 'page-title' }, 'イベント'), h('p', { class: 'muted small' }, '気になる季節のイベントは「次やりたい」に保存しておきましょう。その月になったらお知らせします。'), whens, chips, cats, list);
+  view.replaceChildren(spotTabs('events'), h('h1', { class: 'page-title' }, 'イベント'), h('p', { class: 'muted small' }, '気になる季節のイベントは「次やりたい」に保存しておきましょう。その月になったらお知らせします。'), whens, chips, cats, list);
   await load();
 }
 
@@ -415,8 +534,11 @@ async function renderSpot(id) {
   const stamp = h('div', { class: `stamp stamp-${s.stage} ${s.seasons.length === 4 ? 'stamp-four' : ''}`, 'aria-hidden': 'true' }, STAMP_ICONS[s.stage]);
   stamp.style.setProperty('--hue', String(spotHue(s.id)));
 
+  const heroImg = h('img', { src: `/img/spot-${s.id}.png`, alt: '' });
+  heroImg.addEventListener('error', () => heroImg.parentElement && heroImg.parentElement.remove());
   view.replaceChildren(
-    h('a', { href: '#/events', class: 'back' }, '← イベント'),
+    h('div', { class: 'spot-hero' }, heroImg),
+    h('a', { href: '#/spots', class: 'back' }, '← スポット一覧'),
     h('section', { class: 'card spot-head' },
       stamp,
       h('h1', {}, s.name),
