@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 400" width="780" height="800" preserveAspectRatio="xMidYMid slice">
+<!-- ホームのキービジュアル（アプリ内で作成した図形だけのイラスト：空・島・灯台・港町） -->
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7EC3EC"/><stop offset="0.6" stop-color="#CFE9F8"/><stop offset="1" stop-color="#F2F9FD"/></linearGradient>
+<linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3C9BD3"/><stop offset="1" stop-color="#0D5E9E"/></linearGradient>
+</defs>
+<rect width="390" height="400" fill="url(#sky)"/>
+<g fill="#FFFFFF" opacity="0.85"><ellipse cx="300" cy="70" rx="70" ry="18"/><ellipse cx="340" cy="58" rx="40" ry="16"/><ellipse cx="70" cy="190" rx="60" ry="10"/><ellipse cx="250" cy="170" rx="46" ry="8"/></g>
+<path d="M0 238 L40 222 L90 230 L140 212 L190 226 L250 206 L300 220 L350 210 L390 218 L390 250 L0 250 Z" fill="#8FB5C9"/>
+<path d="M0 248 L60 236 L120 244 L200 232 L270 242 L330 234 L390 240 L390 256 L0 256 Z" fill="#6E9BB3"/>
+<rect y="252" width="390" height="148" fill="url(#sea)"/>
+<g stroke="#FFFFFF" stroke-width="1.2" stroke-linecap="round" opacity="0.55"><path d="M30 280h40M120 296h60M230 276h36M300 304h50M60 326h70M200 340h44"/></g>
+<path d="M150 300 L300 300 L300 308 L150 308 Z" fill="#E9EEF2"/>
+<rect x="286" y="262" width="12" height="38" fill="#FFFFFF"/>
+<rect x="286" y="272" width="12" height="6" fill="#D9573A"/>
+<rect x="284" y="256" width="16" height="7" fill="#12263A"/>
+<path d="M0 400 L0 330 L28 318 L56 330 L56 400 Z" fill="#F3EEE6"/>
+<path d="M-4 332 L28 314 L60 332 Z" fill="#2C4D6B"/>
+<path d="M52 400 L52 350 L92 338 L120 350 L120 400 Z" fill="#FFFFFF"/>
+<path d="M48 352 L90 334 L124 352 Z" fill="#3D6A8E"/>
+<rect x="66" y="362" width="10" height="12" fill="#BFD6E6"/><rect x="92" y="362" width="10" height="12" fill="#BFD6E6"/>
+<path d="M340 400 L340 340 L390 326 L390 400 Z" fill="#F3EEE6"/>
+<path d="M334 344 L390 322 L394 344 Z" fill="#2C4D6B"/>
+</svg>

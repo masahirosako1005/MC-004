@@ -69,8 +69,22 @@ const PAGE_NAMES = {
   demo: 'デモ用の日付', notices: 'お知らせ', calendar: '旅カレンダー', review: '年間ふりかえり', business: '事業者画面',
 };
 
+// 画面名の上に添える小さな英字（飾り。読み上げの対象にはしない）
+const PAGE_KICKERS = {
+  home: 'HOME', spots: 'SPOTS', events: 'EVENTS', spot: 'SPOT', checkin: 'CHECK IN', rewards: 'REWARDS', passport: 'PASSPORT',
+  demo: 'DEMO', notices: 'NEWS', calendar: 'CALENDAR', review: 'REVIEW', business: 'BUSINESS',
+};
+
+/** 見出し：小さな英字＋日本語の見出し（右側にボタンなどを置ける） */
+function secHead(en, ja, extra) {
+  return h('div', { class: 'sec-head' },
+    h('div', {}, h('span', { class: 'kicker', 'aria-hidden': 'true' }, en), h('h2', {}, ja)),
+    extra || null);
+}
+
 function setChrome(loggedIn, tab, name) {
   document.getElementById('page-name').textContent = PAGE_NAMES[name || tab] || '旅の続きパスポート';
+  document.getElementById('page-kicker').textContent = PAGE_KICKERS[name || tab] || '';
   document.getElementById('header').hidden = !loggedIn;
   document.getElementById('tabbar').hidden = !loggedIn;
   document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
@@ -180,12 +194,24 @@ async function renderHome() {
   ]);
   const due = wishes.filter((w) => !w.done && w.month === month);
 
-  const rankBox = h('section', { class: 'card rank-card' },
-    h('div', { class: 'rank-title' }, me.rank > 0 ? `${me.rankName}` : 'はじめての旅'),
-    h('div', { class: 'rank-meta' }, `回遊 ${me.completions} 周`),
-    me.nextRank
-      ? h('div', { class: 'small muted' }, `あと ${me.nextRank.completions - me.completions} 周で「${me.nextRank.name}」仕様に`)
-      : h('div', { class: 'small' }, '最高の特別仕様です'));
+  // おかえりカード：あいさつ・アプリ段階・次の段階までの進み具合・今日の日付
+  const rankFill = h('div', { class: 'welcome-fill' });
+  const rankPct = me.nextRank ? Math.min(100, Math.round((me.completions / Math.max(1, me.nextRank.completions)) * 100)) : 100;
+  rankFill.style.width = `${rankPct}%`;
+  const welcome = h('section', { class: 'welcome' },
+    h('div', { class: 'welcome-top' },
+      h('div', {},
+        h('p', { class: 'welcome-hello' }, GREETINGS[me.rank](me.nickname)),
+        h('div', { class: 'welcome-rankname' }, me.rank > 0 ? `${me.rankName}仕様` : 'はじめての旅')),
+      h('div', { class: 'welcome-rank', 'aria-label': `アプリ段階 ${me.rank}（5 段階中）` },
+        h('span', { class: 'kicker', 'aria-hidden': 'true' }, 'RANK'),
+        h('span', { class: 'welcome-num', 'aria-hidden': 'true' }, String(me.rank), h('small', {}, ' / 5')))),
+    h('div', { class: 'welcome-bar', role: 'progressbar', 'aria-label': '次の段階までの進み具合', 'aria-valuenow': rankPct, 'aria-valuemin': 0, 'aria-valuemax': 100 }, rankFill),
+    h('div', { class: 'small muted' }, me.nextRank
+      ? `回遊 ${me.completions} 周・あと ${me.nextRank.completions - me.completions} 周で「${me.nextRank.name}」仕様に`
+      : `回遊 ${me.completions} 周・最高の特別仕様です`),
+    h('div', { class: 'welcome-date' }, icon('calendar'),
+      h('span', {}, `${fmtDateW(me.date)}・${s.name}のN西${me.isDemoDate ? '（デモ用の日付）' : ''}`)));
 
   const banner = h('section', { class: `season-banner season-${s.key}` },
     h('div', { class: 'season-icon', 'aria-hidden': 'true' }, s.icon),
@@ -197,28 +223,31 @@ async function renderHome() {
 
   const dueList = due.length
     ? h('section', { class: 'card highlight' },
-      h('h2', {}, '今月かなえられる次の楽しみ'),
+      secHead('THIS MONTH', '今月かなえられる次の楽しみ'),
       h('ul', { class: 'list' }, due.map((w) => h('li', {},
         h('a', { href: `#/spot/${w.spotId}` }, w.itemTitle || w.memo),
         h('div', { class: 'small muted' }, w.spotName, w.itemTitle && w.memo ? ` ― ${w.memo}` : '')))))
     : null;
 
   const picks = h('section', { class: 'card' },
-    h('h2', {}, `${month}月の季節のイベント`),
+    secHead('SEASONAL EVENTS', `${month}月の季節のイベント`, h('a', { class: 'sec-link', href: '#/events' }, 'すべて見る')),
     seasonal.items.length
-      ? h('ul', { class: 'list' }, seasonal.items.slice(0, 3).map((i) => h('li', {},
-        i.isLimited ? h('span', { class: 'badge badge-limited' }, '季節限定') : null,
-        h('a', { href: `#/spot/${i.spotId}` }, i.title),
-        h('div', { class: 'small muted' }, i.spotName))))
-      : emptyNote('今月の季節のイベントはまだ登録されていません'),
-    h('a', { class: 'btn btn-ghost btn-block', href: '#/events' }, 'すべて見る'));
+      ? h('ul', { class: 'ev-rows' }, seasonal.items.slice(0, 3).map((i) => h('li', {},
+        h('a', { class: 'ev-row', href: `#/spot/${i.spotId}` },
+          h('span', { class: `ev-tile ${i.isLimited ? 'limited' : ''}`, 'aria-hidden': 'true' }, h('b', {}, String(month)), h('small', {}, '月')),
+          h('span', { class: 'ev-body' },
+            i.isLimited ? h('span', { class: 'ev-limited' }, '季節限定') : null,
+            h('strong', {}, i.title),
+            h('span', { class: 'small muted' }, i.spotName)),
+          icon('chevron')))))
+      : emptyNote('今月の季節のイベントはまだ登録されていません'));
 
   // お店からのお知らせ（未読を中心に 3 件。一覧はベルから）
   const unread = notices.filter((n) => !n.read);
   const shown = (unread.length ? unread : notices).slice(0, 3);
   const shopNotices = shown.length
     ? h('section', { class: `card ${unread.length ? 'highlight' : ''}` },
-      h('h2', {}, '📣 お店からのお知らせ', unread.length ? h('span', { class: 'badge badge-status-upcoming' }, `新着 ${unread.length}`) : null),
+      secHead('NEWS', 'お店からのお知らせ', unread.length ? h('span', { class: 'badge badge-status-upcoming' }, `新着 ${unread.length}`) : null),
       shown.map((n) => h('div', { class: 'shop-notice' },
         h('div', { class: 'item-head' }, n.month ? h('span', { class: 'badge' }, `${n.month}月`) : null,
           n.title ? h('a', { href: n.spotId ? `#/spot/${n.spotId}` : '#/events' }, n.title) : null),
@@ -228,19 +257,18 @@ async function renderHome() {
     : null;
 
   view.replaceChildren(...[
-    heroCarousel(month, seasonal.items.length),
-    h('div', { class: 'period-box' }, `${fmtDateW(me.date)}・${s.name}のN西${me.isDemoDate ? '（デモ用の日付）' : ''}`),
+    heroCarousel(month, seasonal.items.length, `${me.date.slice(0, 4)} ${s.key.toUpperCase()}`),
+    welcome,
     h('div', { class: 'quick-icons' },
       h('button', { type: 'button', onclick: showAbout }, icon('info'), '概要'),
       h('button', { type: 'button', onclick: () => maybeOnboarding(true) }, icon('help'), '遊び方'),
       h('a', { href: '#/calendar' }, icon('calendar'), 'カレンダー')),
     h('a', { class: 'btn btn-primary btn-block btn-big', href: '#/checkin' }, '来訪を記録する'),
-    h('p', { class: 'greeting' }, GREETINGS[me.rank](me.nickname)),
     nextStepsCard(steps),
     anniversaryCard(anniv),
     shopNotices, banner,
     routeSection(routes, mapData),
-    rankBox, dueList,
+    dueList,
     picks].filter(Boolean));
 
   // ポップアップ：同じ日・同じ内容では 1 回だけ
@@ -263,7 +291,7 @@ async function renderHome() {
 function anniversaryCard(list) {
   if (!list || !list.length) return null;
   return h('section', { class: 'card anniv' },
-    h('h2', {}, '🕰 あのころの N西'),
+    secHead('MEMORIES', 'あのころの N西'),
     list.map((v) => h('div', { class: 'anniv-item' },
       v.hasPhoto ? h('img', { class: 'anniv-photo', src: `/api/visits/${v.visitId}/photo`, alt: '', loading: 'lazy' }) : null,
       h('div', {},
@@ -281,15 +309,15 @@ function fmtDateW(d) {
 }
 
 let heroTimer = 0;
-function heroCarousel(month, eventCount) {
+function heroCarousel(month, eventCount, seasonLabel) {
   const slides = [
-    { img: '/img/hero-1.png', href: '#/spots', kicker: 'N西市 旅の続きパスポート', title: 'めぐるほど、\nN西市が好きになる。', sub: '旅する、つながる、また、ここで。' },
+    { img: '/img/hero-sea.svg', light: true, href: '#/spots', kicker: seasonLabel, title: 'めぐるほど、\nN西市が好きになる。', sub: '旅する、つながる、また、ここで。' },
     { img: '/img/hero-2.png', href: '#/events', kicker: `${month}月の季節のイベント`, title: `いまだけの楽しみが\n${eventCount}件あります`, sub: 'イベントを見る ›' },
     { img: '/img/hero-3.png', href: '#/spots/map', kicker: '回遊ルート', title: '灯りをたどって、\n町をめぐる夜へ。', sub: 'マップを見る ›' },
     { img: '/img/hero-4.png', href: '#/passport', kicker: '四季コンプリート', title: '同じ場所の、\n四つの季節に出会う。', sub: 'スタンプ帳を見る ›' },
   ];
   const track = h('div', { class: 'hero-track', 'aria-roledescription': 'スライド', 'aria-label': 'おすすめ' },
-    slides.map((x, i) => h('a', { class: 'hero-slide', href: x.href, 'aria-label': `${i + 1}/${slides.length}：${x.title.replace('\n', '')}` },
+    slides.map((x, i) => h('a', { class: `hero-slide ${x.light ? 'light' : ''}`, href: x.href, 'aria-label': `${i + 1}/${slides.length}：${x.title.replace('\n', '')}` },
       h('img', { src: x.img, alt: '', loading: i ? 'lazy' : 'eager' }),
       h('div', { class: 'hero-copy' }, h('div', { class: 'hero-kicker' }, x.kicker),
         h('div', { class: 'hero-title' }, x.title.split('\n').flatMap((t, k) => (k ? [h('br'), t] : [t])))),
@@ -396,8 +424,10 @@ function routeSection(data, mapData) {
         type: 'button', role: 'tab', 'aria-selected': String(r.id === selected.id),
         class: `route-chip ${r.id === selected.id ? 'active' : ''} ${r.completedThisMonth ? 'done' : ''}`,
       },
+      h('span', { class: 'route-chip-badge' }, `制覇 ${r.completions} 回`),
       h('span', { class: 'route-chip-name' }, r.name),
-      h('span', { class: 'route-chip-meta' }, r.completedThisMonth ? '✓ 今月制覇' : `今月 ${r.progress.visited}/${r.progress.total}`));
+      h('span', { class: 'route-chip-segs', 'aria-hidden': 'true' }, r.progress.spots.map((sp) => h('i', { class: sp.visited ? 'on' : '' }))),
+      h('span', { class: 'route-chip-meta' }, r.completedThisMonth ? '✓ 今月制覇' : `今月 ${r.progress.visited} / ${r.progress.total} スポット`));
       card.addEventListener('click', () => {
         selected = r;
         store.set('home:route', String(r.id));
@@ -405,7 +435,7 @@ function routeSection(data, mapData) {
       });
       return card;
     }));
-    toggle.replaceChildren(...[['list', '📋 リスト'], ['map', '🗺 マップ']].map(([k, label]) => h('button', {
+    toggle.replaceChildren(...[['list', 'リスト'], ['map', 'マップ']].map(([k, label]) => h('button', {
       type: 'button', role: 'tab', 'aria-selected': String(k === mode), class: k === mode ? 'active' : '',
       onclick: () => { mode = k; store.set('home:routeView', k); draw(); },
     }, label)));
@@ -431,12 +461,13 @@ function routeSection(data, mapData) {
       h('div', { class: 'small' }, `🎁 制覇ボーナス：${r.coupon}`));
     // 選択中のカードが見えるようにスクロール
     const active = scroller.querySelector('.route-chip.active');
-    if (active && active.scrollIntoView) requestAnimationFrame(() => active.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+    // 横方向だけ動かす（ページ全体が縦にスクロールして、開いた直後にキービジュアルが隠れないように）
+    if (active) requestAnimationFrame(() => { scroller.scrollLeft = Math.max(0, active.offsetLeft - scroller.offsetLeft - 16); });
   }
   draw();
 
   return h('section', { class: 'card route-card' },
-    h('div', { class: 'card-head' }, h('h2', {}, '🧭 回遊ルート'), toggle),
+    secHead('ROUTES', '回遊ルート', toggle),
     h('p', { class: 'small muted' }, `同じ月の中でルートのスポットをすべて回ると「制覇」（毎月 1 回まで）。${y}年${m}月・通算 ${me.completions} 周`),
     scroller, detail);
 }
@@ -703,13 +734,16 @@ const KIND_ICON = { route: '🧭', event: '🎐', season: '🍁', stamp: '🏅',
 
 function couponTicket(w, extra) {
   const daysLeft = w.expiresAt && me ? Math.round((Date.parse(w.expiresAt) - Date.parse(me.date)) / 864e5) : null;
+  // チケット風：上（種類・特典・称号）と下（期限・ボタン）を点線で区切る
   return h('div', { class: `ticket ${w.used ? 'used' : ''} ${w.expired ? 'expired' : ''} kind-${w.kind}` },
-    h('div', { class: 'ticket-kind' }, KIND_LABEL[w.kind] || '特典'),
-    h('div', { class: 'ticket-title' }, `称号：${w.title}`),
-    h('div', { class: 'ticket-coupon' }, `🎁 ${w.coupon}`),
-    w.expiresAt && !w.used ? h('div', { class: `ticket-exp ${!w.expired && daysLeft !== null && daysLeft <= 14 ? 'soon' : ''}` },
-      w.expired ? `有効期限切れ（${fmtDate(w.expiresAt)}）` : `有効期限：${fmtDate(w.expiresAt)}${daysLeft !== null && daysLeft <= 14 ? `（あと${daysLeft}日）` : ''}`) : null,
-    extra || null);
+    h('div', { class: 'ticket-head' },
+      h('div', { class: 'ticket-kind' }, KIND_LABEL[w.kind] || '特典'),
+      h('div', { class: 'ticket-coupon' }, w.coupon),
+      h('div', { class: 'ticket-title' }, `称号「${w.title}」`)),
+    h('div', { class: 'ticket-foot' },
+      w.expiresAt && !w.used ? h('div', { class: `ticket-exp ${!w.expired && daysLeft !== null && daysLeft <= 14 ? 'soon' : ''}` },
+        w.expired ? `有効期限切れ（${fmtDate(w.expiresAt)}）` : `有効期限：${fmtDate(w.expiresAt)}${daysLeft !== null && daysLeft <= 14 ? `（あと${daysLeft}日）` : ''}`) : null,
+      extra || null));
 }
 
 // ---------------- 特典 ----------------
@@ -722,16 +756,16 @@ async function renderRewards() {
   const used = pp.rewards.filter((w) => w.used);
 
   const usableTicket = (w) => {
-    const show = h('button', { type: 'button', class: 'btn btn-small btn-accent' }, 'お店で見せる');
+    const show = h('button', { type: 'button', class: 'btn btn-primary btn-block' }, 'お店で見せる');
     show.addEventListener('click', () => presentReward(w, renderRewards));
-    return couponTicket(w, h('div', { class: 'row-actions' }, show));
+    return couponTicket(w, show);
   };
 
   view.replaceChildren(...[
     h('h1', { class: 'page-title' }, '特典'),
     h('p', { class: 'muted small' }, 'スタンプの成長・回遊ルートの制覇・季節のイベント・四季コンプリートでもらえる、事業者からの特典です。「お店で見せる」を押して、画面をお店の方に見せてください。'),
-    h('section', { class: 'card' },
-      h('h2', {}, `使える特典（${usable.length}）`),
+    h('section', { class: 'tickets-sec' },
+      secHead('AVAILABLE', `使える特典（${usable.length}）`),
       usable.length ? h('div', { class: 'tickets' }, usable.map(usableTicket)) : emptyNote('来訪してスタンプを育てると特典がもらえます')),
     expired.length ? h('details', { class: 'card' }, h('summary', {}, `有効期限切れ（${expired.length}）`), h('div', { class: 'tickets' }, expired.map((w) => couponTicket(w)))) : null,
     used.length ? h('details', { class: 'card' },
@@ -846,14 +880,18 @@ async function renderPassport(tabArg) {
   draw();
   view.replaceChildren(
     h('section', { class: 'passport-cover' },
-      h('div', { class: 'cover-crest', 'aria-hidden': 'true' }, '✦'),
-      h('div', { class: 'cover-title' }, '旅の続きパスポート'),
-      h('div', { class: 'cover-name' }, me.nickname),
-      h('div', { class: 'cover-rank' }, me.rank > 0 ? `${me.rankName}仕様` : 'はじめての旅'),
-      h('div', { class: 'small' }, `回遊 ${me.completions} 周・来訪 ${story.visits.length} 回`),
+      h('div', { class: 'cover-top' },
+        h('div', {},
+          h('div', { class: 'cover-kicker', 'aria-hidden': 'true' }, 'N-NISHI CITY PASSPORT'),
+          h('div', { class: 'cover-title' }, '旅の続きパスポート'),
+          h('div', { class: 'cover-name' }, me.nickname)),
+        h('div', { class: 'cover-rank' }, me.rank > 0 ? `${me.rankName}仕様` : 'はじめての旅')),
+      h('dl', { class: 'cover-stats' },
+        [['回遊', me.completions, '周'], ['来訪', story.visits.length, '回'], ['スポット', pp.spots.filter((x) => x.stage > 0).length, 'か所'], ['称号', pp.rewards.length, 'こ']]
+          .map(([label, n, unit]) => h('div', {}, h('dd', {}, String(n), h('small', {}, unit)), h('dt', {}, label)))),
       h('div', { class: 'cover-links' },
-        h('a', { href: '#/review' }, '📖 年間ふりかえり'),
-        h('a', { href: '#/calendar' }, '📅 旅カレンダー'))),
+        h('a', { href: '#/review' }, '年間ふりかえり'),
+        h('a', { href: '#/calendar' }, '旅カレンダー'))),
     tabs, body);
 }
 

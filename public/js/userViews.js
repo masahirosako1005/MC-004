@@ -12,7 +12,7 @@ export const spotHue = (id) => (id * 47) % 360;
 export function nextStepsCard(steps) {
   if (!steps.length) return null;
   return h('section', { class: 'card next-steps' },
-    h('h2', {}, '👣 あなたの次の一歩'),
+    h('div', { class: 'sec-head' }, h('div', {}, h('span', { class: 'kicker', 'aria-hidden': 'true' }, 'NEXT STEP'), h('h2', {}, 'あなたの次の一歩'))),
     h('ul', {}, steps.map((s) => h('li', {},
       h('a', { href: s.link, class: 'step' },
         h('span', { class: 'step-icon', 'aria-hidden': 'true' }, s.icon),

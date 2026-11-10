@@ -4,25 +4,29 @@
    app.css・user.css の後に読み込み、色と部品の形を上書きする。
    ========================================================= */
 :root {
-  --bg: #f3f6fa;
+  --bg: #f4f7fa;
   --surface: #ffffff;
-  --text: #1d2733;
-  --muted: #6b7785;
-  --line: #e2e8f0;
-  --primary: #0a6ebd;
+  --text: #12263a;
+  --muted: #5a6b7b;
+  --line: #e4eaf0;
+  --primary: #0a5fa6;
   --primary-ink: #ffffff;
-  --primary-soft: #e8f2fb;
-  --accent: #f08a24;
+  --primary-soft: #e8f1f8;
+  --accent: #c2541e;
   --accent-ink: #ffffff;
-  --ok: #2e9d5b;
+  --ok: #2a7d4f;
+  --navy: #0e3f6b;
+  --gold-line: #c9b27a;
+  --gold-ink: #e6d6a8;
   --radius: 16px;
-  --shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 2px 8px rgba(16, 24, 40, .05);
+  --shadow: 0 2px 10px rgba(18, 38, 58, .06);
   --header-bg: #ffffff;
-  --card-border: 1px solid #edf1f6;
-  --tab-gray: #aab4c0;
+  --card-border: 1px solid transparent;
+  --tab-gray: #6b7a88;
+  --en-font: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
 }
 /* 段階ごとの演出（豪華化）：基本の青は保ち、背景や飾りで表現する。最上位（5）は特別なテーマのまま */
-body:not([data-rank="5"]) { --primary: #0a6ebd; --primary-ink: #fff; --accent: #f08a24; }
+body:not([data-rank="5"]) { --primary: #0a5fa6; --primary-ink: #fff; --accent: #c2541e; }
 body { font-feature-settings: "palt"; letter-spacing: .01em; }
 
 /* 線画アイコン */
@@ -55,11 +59,11 @@ body { font-feature-settings: "palt"; letter-spacing: .01em; }
 .tabbar a.tab-main { color: transparent; font-size: 0; }
 .tabbar a.tab-main .tab-main-icon {
   width: 78px; height: 78px; margin-top: -30px; flex-direction: column; gap: 0;
-  background: var(--primary); color: #fff; border: 5px solid #fff; box-shadow: 0 6px 16px rgba(10, 110, 189, .35);
+  background: var(--primary); color: #fff; border: 5px solid #fff; box-shadow: 0 6px 16px rgba(10, 95, 166, .35);
 }
 .tabbar a.tab-main .tab-main-icon .ico { width: 30px; height: 30px; stroke: #fff; }
 .tabbar a.tab-main .tab-main-icon b { font-size: .8rem; letter-spacing: .08em; line-height: 1; margin-top: 1px; }
-.tabbar a.tab-main.active .tab-main-icon { background: #075a9b; }
+.tabbar a.tab-main.active .tab-main-icon { background: #08467b; }
 
 /* ---------- 部品 ---------- */
 .card { border-radius: var(--radius); padding: 18px; margin: 14px 0; }
@@ -68,7 +72,7 @@ body { font-feature-settings: "palt"; letter-spacing: .01em; }
 .btn-primary { background: var(--primary); color: #fff; }
 .btn-primary:hover { filter: brightness(1.06); }
 .btn-ghost { background: #fff; border-color: #d5dde7; }
-.btn-big { min-height: 60px; font-size: 1.12rem; border-radius: 14px; box-shadow: 0 4px 12px rgba(10, 110, 189, .25); }
+.btn-big { min-height: 60px; font-size: 1.12rem; border-radius: 14px; box-shadow: 0 4px 12px rgba(10, 95, 166, .25); }
 .badge { background: #fff; border: 1px solid #cfd8e3; color: var(--text); font-weight: 600; padding: 2px 10px; }
 .chip { border-color: #d5dde7; background: #fff; font-weight: 600; }
 .chip.active { background: var(--primary); border-color: var(--primary); color: #fff; }
@@ -132,7 +136,7 @@ input[type=text], input[type=email], input[type=password], input[type=date], inp
 .step { background: #f6f9fc; border: 1px solid #edf1f6; }
 .ticket { border-color: var(--primary); background: #f5faff; }
 .ticket-kind { color: var(--primary); }
-.passport-cover { background: linear-gradient(160deg, #0a6ebd, #064d86); }
+.passport-cover { background: var(--navy); }
 .route-chip.active { border-color: var(--primary); }
 .highlight { border-color: #f6c58a; }
 .rank-card .rank-title { color: var(--primary); }
@@ -162,3 +166,160 @@ input[type=text], input[type=email], input[type=password], input[type=date], inp
 /* 早期予約の特典（R3） */
 .item-early { background: #eef5ff; color: #0a4f88; }
 .kpi.effect { margin-left: 6px; }
+
+/* =========================================================
+   海と空のトーン（2026-11-10）：深い紺と海の青、広めの余白、明朝の見出し、小さな英字の添え書き。
+   フォントは端末に入っているものだけを使う（外部から読み込まない）。
+   ========================================================= */
+.kicker, .page-kicker { display: block; font-family: var(--en-font); font-size: .66rem; font-weight: 600; letter-spacing: .28em; color: var(--primary); line-height: 1.4; }
+.page-kicker { color: var(--muted); font-size: .6rem; }
+.page-kicker:empty { display: none; }
+.page-name { font-size: 1rem; font-weight: 700; letter-spacing: .08em; }
+
+/* ---------- 段階ごとの演出（豪華化）を海と空の色に合わせる ----------
+   app.css の段階 1〜4 は生成り・緑・紫・えんじの配色だったため、新しいトーンが隠れていた。
+   段階が上がるほど「青が深まり、金の飾りが増える」形に置き換える（段階 5 は紺と金の専用テーマのまま）。 */
+body[data-rank="1"] { --bg: #f1f6fb; }
+body[data-rank="2"] { --bg: #ebf3fa; }
+body[data-rank="2"] .app-header { border-bottom: 2px solid #a9cbe6; }
+body[data-rank="3"] { --bg: #e6f0f8; --card-border: 1px solid #e6dcc0; }
+body[data-rank="3"] .app-header { border-bottom: 2px solid var(--gold-line); }
+body[data-rank="3"] .passport-cover { border: 1px solid var(--gold-line); }
+body[data-rank="4"] {
+  --bg: #e1edf7; --card-border: 1px solid var(--gold-line); --cover-bg: #0a2c4d; --shadow: 0 2px 12px rgba(14, 63, 107, .12);
+  background-image: radial-gradient(circle at 20% 0%, rgba(255, 255, 255, .85), transparent 40%), linear-gradient(180deg, #eaf3fa, #d9e9f5);
+}
+body[data-rank="4"] .app-header { background: linear-gradient(90deg, #ffffff, #f6efd9); border-bottom: 2px solid var(--gold-line); }
+body[data-rank="4"] .card { box-shadow: var(--shadow), inset 0 0 0 3px #ffffff; }
+body[data-rank="4"] .passport-cover { border: 2px solid var(--gold-line); }
+
+/* 紺をはっきり見せる：見出し・画面名・中央の GET ボタン・大きなボタン */
+body:not([data-rank="5"]) .page-name, body:not([data-rank="5"]) .card h2, body:not([data-rank="5"]) .sec-head h2 { color: var(--navy); }
+body:not([data-rank="5"]) .tabbar a.tab-main .tab-main-icon, body:not([data-rank="5"]) .btn-big.btn-primary { background: var(--navy); box-shadow: 0 6px 16px rgba(14, 63, 107, .35); }
+body:not([data-rank="5"]) .tabbar a.tab-main.active .tab-main-icon { background: #0a2c4d; }
+
+/* 見出し：英字＋日本語 */
+.sec-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.sec-head h2, .card .sec-head h2 { margin: 0; font-size: 1.2rem; font-weight: 700; letter-spacing: .06em; }
+.sec-link { font-size: .8rem; font-weight: 600; text-decoration: none; padding: 10px 0; }
+.sec-head .seg { margin: 0; }
+
+/* カード：枠線をやめて、やわらかい影で浮かせる */
+.card { border-radius: 16px; box-shadow: var(--shadow); }
+.card.highlight { border-color: var(--gold-line); }
+.btn-big { letter-spacing: .08em; }
+.btn-accent { background: var(--accent); }
+
+/* ---------- ホーム：キービジュアル ---------- */
+.hero-slide { aspect-ratio: 39 / 36; max-height: 440px; }
+.hero-copy { left: 24px; right: 24px; top: 26px; display: flex; flex-direction: column-reverse; gap: 10px; }
+.hero-title { font-size: 1.6rem; line-height: 1.45; letter-spacing: .04em; margin: 0; }
+.hero-kicker { font-family: var(--en-font); font-size: .7rem; font-weight: 600; letter-spacing: .28em; display: flex; align-items: center; gap: 10px; }
+.hero-kicker::before { content: ""; width: 28px; height: 1px; background: currentColor; }
+.hero-sub { left: 24px; bottom: 40px; }
+.hero-slide.light { color: var(--navy); }
+.hero-slide.light::after { background: linear-gradient(180deg, rgba(255, 255, 255, 0) 60%, rgba(6, 40, 74, .35)); }
+.hero-slide.light .hero-copy { text-shadow: none; }
+.hero-slide.light .hero-sub { background: none; color: #fff; padding: 0; border-radius: 0; font-family: var(--title-font); font-weight: 600; letter-spacing: .14em; text-shadow: 0 1px 6px rgba(0, 30, 60, .5); }
+.hero-dots { position: absolute; right: 20px; bottom: 44px; z-index: 2; margin: 0; gap: 6px; }
+.hero-dots button { width: 8px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .6); transition: width .2s; }
+.hero-dots button.on { width: 20px; background: #fff; }
+
+/* ---------- ホーム：おかえりカード ---------- */
+.welcome { position: relative; z-index: 2; margin: -24px 4px 14px; padding: 18px; display: flex; flex-direction: column; gap: 10px; background: var(--surface); border-radius: 16px; box-shadow: 0 8px 24px rgba(18, 38, 58, .1); }
+.welcome-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.welcome-hello { margin: 0; font-size: .95rem; font-weight: 700; line-height: 1.5; }
+.welcome-rankname { font-size: .78rem; color: var(--muted); margin-top: 2px; }
+.welcome-rank { text-align: right; flex-shrink: 0; }
+.welcome-rank .kicker { color: var(--muted); }
+.welcome-num { font-family: var(--en-font); font-size: 1.6rem; font-weight: 600; color: var(--primary); line-height: 1; }
+.welcome-num small { font-size: .75rem; color: var(--muted); font-weight: 400; }
+.welcome-bar { height: 6px; border-radius: 3px; background: var(--primary-soft); overflow: hidden; }
+.welcome-fill { height: 100%; border-radius: 3px; background: var(--primary); transition: width .6s; }
+.welcome-date { display: flex; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); font-size: .8rem; }
+.welcome-date .ico { width: 18px; height: 18px; color: var(--primary); flex-shrink: 0; }
+.quick-icons { margin: 4px 4px 0; }
+
+/* お店からのお知らせ：左の色帯をやめて、細い区切り線にする */
+.shop-notice { border-left: 0; padding: 12px 0 0; margin: 12px 0 0; border-top: 1px solid var(--line); }
+.sec-head + .shop-notice { border-top: 0; padding-top: 0; margin-top: 0; }
+
+/* ---------- ホーム：回遊ルート ---------- */
+.route-chip { flex: 0 0 76%; max-width: 280px; gap: 8px; padding: 14px 16px; border: 2px solid transparent; border-radius: 16px; background: var(--bg); }
+.route-chip.active { border-color: var(--primary); background: var(--surface); box-shadow: 0 2px 10px rgba(18, 38, 58, .08); }
+.route-chip-badge { align-self: flex-start; font-size: .7rem; font-weight: 700; color: var(--primary); background: var(--primary-soft); padding: 2px 10px; border-radius: 999px; }
+.route-chip-segs { display: flex; gap: 4px; }
+.route-chip-segs i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+.route-chip-segs i.on { background: var(--primary); }
+.bar { height: 6px; border: 0; background: var(--primary-soft); }
+.bar-fill { background: var(--primary); }
+
+/* ---------- ホーム：今月のイベント ---------- */
+.ev-rows { list-style: none; margin: 0; padding: 0; }
+.ev-rows li + li { border-top: 1px solid var(--line); }
+.ev-row { display: flex; align-items: center; gap: 14px; padding: 12px 0; min-height: 44px; color: var(--text); text-decoration: none; }
+.ev-tile { width: 52px; height: 52px; flex-shrink: 0; border-radius: 12px; display: flex; align-items: baseline; justify-content: center; gap: 1px; padding-top: 14px; background: var(--primary-soft); color: var(--navy); }
+.ev-tile.limited { background: var(--navy); color: #fff; }
+.ev-tile b { font-family: var(--en-font); font-size: 1.3rem; font-weight: 600; line-height: 1; }
+.ev-tile small { font-size: .65rem; }
+.ev-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ev-body strong { font-size: .92rem; }
+.ev-limited { font-size: .7rem; font-weight: 700; color: var(--accent); }
+.ev-row .ico { width: 18px; height: 18px; color: var(--muted); flex-shrink: 0; }
+
+/* ---------- 特典：チケット ---------- */
+.tickets-sec { margin: 16px 0; }
+.tickets { gap: 16px; }
+.ticket { padding: 0; margin: 0; border: 0; border-radius: 18px; overflow: hidden; background: var(--surface); box-shadow: 0 6px 20px rgba(18, 38, 58, .08); }
+.ticket-head { padding: 18px 20px 20px; background: var(--navy); color: #fff; display: flex; flex-direction: column; gap: 6px; }
+.ticket-kind, .ticket.used .ticket-kind { font-size: .68rem; font-weight: 700; letter-spacing: .2em; color: var(--gold-ink); }
+.ticket-coupon { font-family: var(--title-font); font-size: 1.25rem; font-weight: 800; line-height: 1.4; letter-spacing: .04em; }
+.ticket-title { font-size: .78rem; font-weight: 400; color: #a9cbe6; }
+.ticket-foot { padding: 14px 20px 18px; border-top: 2px dashed var(--line); display: flex; flex-direction: column; gap: 10px; }
+.ticket-foot:empty { display: none; }
+.ticket-foot .btn-block { margin-top: 0; min-height: 50px; letter-spacing: .08em; }
+.ticket-exp { font-size: .8rem; margin: 0; }
+.ticket.kind-season, .ticket.kind-event { background: var(--surface); color: var(--text); }
+.ticket.kind-season .ticket-head, .ticket.kind-event .ticket-head { background: var(--primary-soft); color: var(--navy); }
+.ticket.kind-season .ticket-kind, .ticket.kind-event .ticket-kind { color: var(--primary); }
+.ticket.kind-season .ticket-title, .ticket.kind-event .ticket-title { color: var(--muted); }
+.ticket.used, .ticket.expired { opacity: 1; background: var(--surface); color: var(--text); box-shadow: none; border: 1px solid var(--line); }
+.ticket.used .ticket-head, .ticket.expired .ticket-head { background: #eef2f6; color: var(--muted); padding: 14px 20px; }
+.ticket.used .ticket-kind, .ticket.expired .ticket-kind, .ticket.used .ticket-title, .ticket.expired .ticket-title { color: var(--muted); }
+.ticket.used .ticket-coupon, .ticket.expired .ticket-coupon { font-size: 1rem; }
+.modal .ticket { margin: 10px 0; text-align: left; }
+body[data-rank="5"] .ticket { background: var(--surface); }
+body[data-rank="5"] .ticket.used .ticket-head, body[data-rank="5"] .ticket.expired .ticket-head { background: #101a31; }
+
+/* ---------- パスポート：表紙 ---------- */
+.passport-cover { position: relative; overflow: hidden; text-align: left; padding: 22px; border-radius: 18px; display: flex; flex-direction: column; gap: 20px; }
+/* 表紙の色：段階 0〜4 は紺（段階ごとの以前の緑・紫・えんじを上書き）。段階 5 は専用の配色のまま */
+body:not([data-rank="5"]) .passport-cover {
+  background: var(--cover-bg, var(--navy)) radial-gradient(circle at 88% 12%, rgba(255, 255, 255, .1) 0 60px, transparent 61px, transparent 89px, rgba(255, 255, 255, .06) 90px 91px, transparent 92px, transparent 119px, rgba(255, 255, 255, .05) 120px 121px, transparent 122px);
+  box-shadow: 0 8px 24px rgba(14, 63, 107, .25);
+}
+.cover-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.cover-kicker { font-family: var(--en-font); font-size: .62rem; font-weight: 600; letter-spacing: .3em; color: var(--gold-line); }
+.cover-title { font-size: 1.35rem; font-weight: 800; letter-spacing: .08em; margin-top: 4px; }
+.cover-name { font-size: .95rem; font-weight: 500; margin: 4px 0 0; color: #a9cbe6; }
+.cover-rank { flex-shrink: 0; border-color: var(--gold-line); color: var(--gold-ink); font-size: .72rem; font-weight: 700; letter-spacing: .08em; padding: 4px 10px; margin: 0; }
+.cover-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.cover-stats div { display: flex; flex-direction: column; gap: 2px; }
+.cover-stats dd { margin: 0; font-family: var(--en-font); font-size: 1.55rem; font-weight: 500; line-height: 1; }
+.cover-stats dd small { font-size: .65rem; font-weight: 400; margin-left: 2px; color: #a9cbe6; }
+.cover-stats dt { font-size: .7rem; color: #a9cbe6; }
+.cover-links { justify-content: flex-start; margin: 0; }
+.cover-links a { border-color: rgba(255, 255, 255, .35); font-size: .8rem; padding: 8px 14px; min-height: 40px; display: inline-flex; align-items: center; }
+
+/* ---------- パスポート：スタンプ・称号 ---------- */
+.stamp-grid { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 16px 8px; }
+.stamp-cell:nth-child(3n+1) .stamp { transform: rotate(-6deg); }
+.stamp-cell:nth-child(3n+2) .stamp { transform: rotate(5deg); }
+.stamp-cell:nth-child(3n) .stamp { transform: rotate(-2deg); }
+.medal { font-size: .82rem; font-weight: 700; padding: 6px 14px; border-color: var(--gold-line); box-shadow: none; }
+.shelf-items { background: none; padding: 0; gap: 8px; }
+.seg { border: 0; background: #e4ebf2; padding: 4px; border-radius: 12px; }
+.seg button { min-height: 44px; font-weight: 500; }
+.seg button.active { background: var(--surface); color: var(--text); font-weight: 700; box-shadow: 0 1px 3px rgba(18, 38, 58, .1); }
+.seg-small button { min-height: 36px; }
+body[data-rank="5"] .seg { background: #101a31; }
