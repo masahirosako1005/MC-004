@@ -8,6 +8,7 @@ const { openDb, seedIfEmpty, importActivityIfMissing, generateImportedRewards } 
 const { applyDemoExtras } = require('../src/demoExtras');
 const { makeIllustration } = require('../src/logic/illustration');
 const { nextSteps } = require('../src/logic/userExtras');
+const { checkin } = require('../src/logic/progress');
 const { appRank } = require('../src/logic/levels');
 const { seed, LEVELS, DEMO_PASSWORD } = require('./helpers');
 
@@ -39,6 +40,9 @@ test('デモ用の追加データ：一度だけ投入され、デモ利用者�
       assert.equal(q('SELECT COUNT(*) AS c FROM visits WHERE user_id = ?', demo.id).c, extras.demoUser.visits.length);
       assert.ok(appRank(q('SELECT COUNT(*) AS c FROM route_completions WHERE user_id = ?', demo.id).c, LEVELS) >= 3, '常連以上');
       assert.equal(q("SELECT COUNT(*) AS c FROM rewards WHERE user_id = ? AND kind = 'season'", demo.id).c, 1);
+      // デモの見せ場：いまは常連（4 周）。今月の残り 1 か所に足あとを残すと、5 周目で名誉町民に上がる
+      assert.equal(q('SELECT COUNT(*) AS c FROM route_completions WHERE user_id = ?', demo.id).c, 4);
+      assert.equal(appRank(4, LEVELS), 3);
       assert.ok(q('SELECT COUNT(*) AS c FROM visit_memories WHERE user_id = ? AND image IS NOT NULL', demo.id).c >= 1);
       // 写真のファイルが実際に保存されている
       const img = q('SELECT image FROM visit_memories WHERE user_id = ? AND image IS NOT NULL', demo.id).image;
@@ -47,6 +51,13 @@ test('デモ用の追加データ：一度だけ投入され、デモ利用者�
       const steps = nextSteps(db, LEVELS, { id: demo.id, demo_date: null }, '2026-11-09').map((s) => s.title).join('\n');
       assert.match(steps, /今月あと 1 か所でひとめぐり/);
       assert.match(steps, /渡り鳥ウォッチング/);
+      // 最後に：石畳通りに足あとを残すと、ひとめぐり・スタンプの成長・装いの変化がそろって起きる
+      const last = db.prepare("SELECT code FROM spots WHERE name = '灯雲の石畳通り（星綴港）'").get();
+      const r = checkin(db, LEVELS, { userId: demo.id, code: last.code, lat: null, lng: null, method: 'demo', date: '2026-11-10' });
+      assert.equal(r.completedRoutes.length, 1);
+      assert.equal(r.stageUp, true);
+      assert.equal(r.rankUp, true);
+      assert.equal(r.rankName, '名誉町民');
       // 過去の利用者の声
       assert.ok(q('SELECT COUNT(*) AS c FROM feedback').c > 100);
       assert.ok(q('SELECT COUNT(*) AS c FROM follows').c > 50);
