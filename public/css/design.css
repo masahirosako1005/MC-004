@@ -334,3 +334,53 @@ body[data-rank="5"] .seg { background: #101a31; }
 .hero-brand { position: absolute; top: 22px; right: 22px; z-index: 1; text-align: right; color: var(--navy); font-family: var(--title-font); font-size: 1.2rem; font-weight: 700; letter-spacing: .2em; line-height: 1.1; }
 .hero-brand small { display: block; margin-top: 4px; font-family: var(--en-font); font-size: .55rem; font-weight: 600; letter-spacing: .32em; opacity: .75; }
 @media (max-width: 380px) { .hero-brand { font-size: 1rem; top: 18px; right: 16px; } }
+
+/* ---------- 最上位（段階 5・紺と金）の見やすさ ----------
+   上の部品は白い背景を前提に色を直接書いているため、紺のテーマでは
+   「白地に生成りの文字」「金地に白の文字」になり読みにくかった。
+   紺の地には明るい文字、金の地には紺の文字、とそろえ直す。 */
+body[data-rank="5"] { --primary-soft: #26386a; --tab-gray: #b9c0d4; }
+/* 下部のタブ */
+body[data-rank="5"] .tabbar { background: #101a31; border-top: 1px solid #b8912f; }
+body[data-rank="5"] .tabbar a { color: var(--tab-gray); }
+body[data-rank="5"] .tabbar a.active { color: var(--text); }
+body[data-rank="5"] .tabbar a.tab-main { color: transparent; }
+body[data-rank="5"] .tabbar a.tab-main .tab-main-icon { color: var(--primary-ink); border-color: #101a31; box-shadow: 0 6px 16px rgba(0, 0, 0, .45); }
+body[data-rank="5"] .tabbar a.tab-main .tab-main-icon .ico { stroke: var(--primary-ink); }
+body[data-rank="5"] .tabbar a.tab-main.active .tab-main-icon { background: #f0d27a; }
+/* ボタン・タグ・絞り込み */
+body[data-rank="5"] .btn-primary, body[data-rank="5"] .course-pill, body[data-rank="5"] .seg button.active { color: var(--primary-ink); }
+body[data-rank="5"] .seg button { color: var(--text); }
+body[data-rank="5"] .seg button.active { background: var(--primary); }
+body[data-rank="5"] .btn-accent { color: var(--accent-ink); }
+body[data-rank="5"] .btn-ghost { background: transparent; border-color: #7d8bb3; color: var(--text); }
+body[data-rank="5"] .btn-done { color: #1f6b3f; }
+body[data-rank="5"] .badge:not([class*="badge-"]) { background: #26386a; border-color: #4a5b8a; color: var(--text); }
+body[data-rank="5"] .badge.badge-cat { background: #e8f1f8; }
+body[data-rank="5"] .chip { background: #101a31; border-color: #4a5b8a; color: var(--text); }
+body[data-rank="5"] .chip.now { border-color: var(--primary); }
+body[data-rank="5"] .chip.active { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+/* 一覧・枠 */
+body[data-rank="5"] .utabs { background: #101a31; }
+body[data-rank="5"] .utabs a { color: var(--tab-gray); }
+body[data-rank="5"] .utabs a.on { color: var(--text); }
+body[data-rank="5"] .spot-list, body[data-rank="5"] .period-box { background: var(--surface); border-color: var(--line); }
+body[data-rank="5"] .spot-row { color: var(--text); }
+body[data-rank="5"] .spot-row:hover { background: #26386a; }
+body[data-rank="5"] .step { background: #26386a; border-color: #3d4c74; color: var(--text); }
+body[data-rank="5"] .ev-tile:not(.limited) { color: var(--text); }
+body[data-rank="5"] .ev-tile.limited { background: var(--primary); color: var(--primary-ink); }
+body[data-rank="5"] .notice { color: #5b4300; }
+body[data-rank="5"] .stamp:not(.stamp-0) { color: #2b2a27; }
+body[data-rank="5"] .spot-thumb .stamp-badge { color: #2b2a27; }
+body[data-rank="5"] .menu-brand { color: var(--text); }
+body[data-rank="5"] .hero-slide { color: #fff; }
+body[data-rank="5"] .hero-slide.light { color: var(--navy); }
+body[data-rank="5"] .hero-sub { color: var(--navy); }
+body[data-rank="5"] .hero-slide.light .hero-sub { color: #fff; }
+/* 特典の券：頭の部分を濃い色にして、文字を明るくする */
+body[data-rank="5"] .ticket.kind-season .ticket-head, body[data-rank="5"] .ticket.kind-event .ticket-head { color: var(--text); }
+body[data-rank="5"] .ticket.used .ticket-head, body[data-rank="5"] .ticket.expired .ticket-head { color: var(--muted); }
+/* 紺の地に乗る「済み」の緑は、明るい緑にする（白い地のタグやボタンの緑はそのまま） */
+body[data-rank="5"] .route-spots li.visited, body[data-rank="5"] .route-chip.done .route-chip-meta,
+body[data-rank="5"] .spot-row.visited .spot-row-title::after { color: #8fdca6; }

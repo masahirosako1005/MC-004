@@ -310,7 +310,8 @@ body[data-rank="5"] {
   background-image: radial-gradient(circle at 15% 10%, rgba(232, 193, 90, .18), transparent 30%), radial-gradient(circle at 85% 40%, rgba(232, 193, 90, .12), transparent 30%);
   background-attachment: fixed;
 }
-body[data-rank="5"] a { color: #f0d27a; }
+/* 金色は文中のリンクだけ（ボタンやタブなど、部品になっているリンクの文字色は上書きしない） */
+body[data-rank="5"] a:not([class]), body[data-rank="5"] a.back { color: #f0d27a; }
 body[data-rank="5"] .app-header { border-bottom: 2px solid var(--gold); }
 body[data-rank="5"] .brand-mark { color: var(--gold); animation: twinkle 2.4s ease-in-out infinite; }
 body[data-rank="5"] .brand-title { background: linear-gradient(90deg, #f6e3a1, #d4af37, #f6e3a1); -webkit-background-clip: text; background-clip: text; color: transparent; }
