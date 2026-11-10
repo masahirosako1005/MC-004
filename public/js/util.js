@@ -49,8 +49,12 @@ export async function api(method, path, body) {
   return data;
 }
 
+/** うまくいかなかったお知らせのときに呼ぶ処理（効果音用。app.js が登録する） */
+export const toastHooks = { error: null };
+
 let toastTimer;
 export function toast(msg, kind = 'info') {
+  if (kind === 'error' && toastHooks.error) toastHooks.error();
   const t = document.getElementById('toast');
   t.textContent = msg;
   t.className = `toast toast-${kind}`;

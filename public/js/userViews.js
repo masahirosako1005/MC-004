@@ -1,4 +1,5 @@
 // 利用者側のブラッシュアップ（要件 F-17）の画面と部品
+import { sound } from './sound.js';
 import { h, api, toast, openModal, closeModal, store, STAMP_ICONS, fmtDate, emptyNote } from './util.js';
 
 const SEASON_ORDER = ['春', '夏', '秋', '冬'];
@@ -113,9 +114,10 @@ export function openMemoryEditor(v, onSaved) {
       if (photo.files[0]) await api('POST', `/api/visits/${v.id}/photo`, { data: await shrinkImage(photo.files[0]) });
       if (rating) await api('PUT', `/api/visits/${v.id}/feedback`, { rating, comment: comment.value });
       toast('思い出を残しました', 'success');
+      sound.play('memory');
       closeModal();
       if (onSaved) onSaved();
-    } catch (e) { err.textContent = e.message; } finally { save.disabled = false; }
+    } catch (e) { err.textContent = e.message; sound.play('error'); } finally { save.disabled = false; }
   });
   openModal(
     h('h2', { id: 'modal-title' }, '📷 思い出を残す'),
@@ -139,6 +141,7 @@ export function presentReward(w, onUse) {
     try {
       await api('POST', `/api/rewards/${w.id}/use`);
       toast('使用済みにしました', 'success');
+      sound.play('used');
       closeModal();
       if (onUse) onUse();
     } catch (e) { toast(e.message, 'error'); }

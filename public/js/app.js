@@ -1,7 +1,8 @@
 // またたび（旅の続きパスポート） — 画面（ハッシュによる 1 ページ構成）
-import { h, api, ApiError, toast, openModal, closeModal, store, STAMP_ICONS, season, fmtDate, emptyNote } from './util.js';
+import { h, api, ApiError, toast, toastHooks, openModal, closeModal, store, STAMP_ICONS, season, fmtDate, emptyNote } from './util.js';
 import { startScanner, stopScanner, parseQr, getLocation } from './qr.js';
 import { renderBusiness } from './business.js';
+import { sound, celebrationSounds } from './sound.js';
 import { eventCard, CATEGORY_ICONS } from './eventCard.js';
 import { icon } from './icons.js';
 import {
@@ -166,6 +167,7 @@ function renderLogin() {
       else location.hash = '#/home';
     } catch (e) {
       err.textContent = e.message;
+      sound.play('error');
     } finally {
       submit.disabled = false;
     }
@@ -530,6 +532,7 @@ function wishButton(item) {
       btn.textContent = '✓ 保存済み';
       btn.className = 'btn btn-small btn-done';
       toast(`「${item.title}」を次やりたいに保存しました`, 'success');
+      sound.play('save');
     } catch (e) {
       btn.disabled = false;
       toast(e.message, 'error');
@@ -560,6 +563,7 @@ async function renderSpot(id) {
       await api('POST', '/api/wishes', { spotId: s.id, month: Number(monthSel.value), memo: memo.value });
       memo.value = '';
       toast('次やりたいに保存しました', 'success');
+      sound.play('save');
     } catch (e) { toast(e.message, 'error'); }
   });
 
@@ -578,6 +582,7 @@ async function renderSpot(id) {
       following = r.following;
       drawFollow();
       toast(following ? '新しいイベントが発信されたらお知らせします' : 'フォローを解除しました', 'success');
+      if (following) sound.play('save');
     } catch (e) { toast(e.message, 'error'); }
   });
   const stamp = h('div', { class: `stamp stamp-${s.stage} ${s.seasons.length === 4 ? 'stamp-four' : ''}`, 'aria-hidden': 'true' }, STAMP_ICONS[s.stage]);
@@ -628,6 +633,7 @@ async function renderCheckin() {
       video.hidden = false;
       await startScanner(video, (text) => {
         const code = parseQr(text);
+        sound.play('scan');
         video.hidden = true;
         camBtn.hidden = false;
         status.textContent = '';
@@ -695,6 +701,7 @@ async function renderCheckin() {
 }
 
 function celebrate(r) {
+  sound.play(celebrationSounds(r));
   const stageName = r.stageName || '';
   const stamp = h('div', { class: `stamp stamp-big stamp-${r.stage} pop`, 'aria-hidden': 'true' }, STAMP_ICONS[r.stage]);
   stamp.style.setProperty('--hue', String(spotHue(r.spot.id)));
@@ -946,6 +953,22 @@ document.getElementById('menu-btn').addEventListener('click', () => {
   m.hidden = !m.hidden;
   document.getElementById('menu-btn').setAttribute('aria-expanded', String(!m.hidden));
 });
+// 効果音：メニューでオン／オフ（最初はオフ）。うまくいかなかったお知らせには控えめな音を付ける
+const soundBtn = document.getElementById('sound-btn');
+function drawSoundBtn() {
+  soundBtn.textContent = `効果音：${sound.enabled ? 'オン' : 'オフ'}`;
+  soundBtn.setAttribute('aria-pressed', String(sound.enabled));
+}
+soundBtn.addEventListener('click', () => {
+  sound.setEnabled(!sound.enabled);
+  drawSoundBtn();
+  sound.play('save'); // オンにしたときの確認の音
+});
+drawSoundBtn();
+toastHooks.error = () => sound.play('error');
+// ブラウザは操作のあとでないと音を出せないので、最初の操作で準備する
+document.addEventListener('pointerdown', () => sound.unlock(), { passive: true });
+document.addEventListener('keydown', () => sound.unlock());
 document.getElementById('logout-btn').addEventListener('click', async () => {
   try { await api('POST', '/api/auth/logout'); } catch { /* 無視 */ }
   me = null;
