@@ -338,7 +338,7 @@ function generateImportedRewards(db, levels, now = new Date()) {
     for (const rc of cs) {
       const r = routes.get(rc.route_id);
       const [y, m] = rc.year_month.split('-');
-      ins.run(rc.user_id, 'route', null, rc.route_id, null, rc.year_month, `${r.name} 制覇（${y}年${Number(m)}月）`, r.route_coupon,
+      ins.run(rc.user_id, 'route', null, rc.route_id, null, rc.year_month, `${r.name}をめぐった${y}年${Number(m)}月`, r.route_coupon,
         usedAt(`${rc.user_id}:r${rc.route_id}:${rc.year_month}`, rc.created_at, 0.5), rc.created_at);
       n++;
     }

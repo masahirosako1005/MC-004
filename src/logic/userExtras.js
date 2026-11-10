@@ -72,7 +72,7 @@ function nextSteps(db, levels, user, date) {
     out.push({
       score: 95, icon: '📆', link: `#/spot/${w.spot_id}`,
       title: d > 0 ? `N西まで、あと ${d} 日` : d === 0 ? '今日は N西へ行く日です' : `予定日から ${-d} 日たちました`,
-      body: `${w.spot_name}で「${w.title || '次やりたい'}」。${d > 0 ? '楽しみにお待ちください。' : d === 0 ? '来訪を記録して、思い出を残しましょう。' : '予定を変えるときは、パスポートの「次やりたい」から。'}`,
+      body: `${w.spot_name}で「${w.title || '次やりたい'}」。${d > 0 ? '楽しみにお待ちください。' : d === 0 ? '足あとを残して、思い出も残しましょう。' : '予定を変えるときは、パスポートの「次やりたい」から。'}`,
     });
   }
 
@@ -105,8 +105,8 @@ function nextSteps(db, levels, user, date) {
     if (!done && left.length === 1 && spots.length > 1) {
       out.push({
         score: 80, icon: '🧭', link: `#/spot/${left[0].id}`,
-        title: `「${r.name}」は今月あと 1 か所で制覇`,
-        body: `残りは ${left[0].name}。今月中に訪れると回遊ボーナスがもらえます。`,
+        title: `「${r.name}」は今月あと 1 か所でひとめぐり`,
+        body: `残りは ${left[0].name}。今月中に寄り道すると、ひとめぐりのごほうびがもらえます。`,
       });
     }
   }
@@ -126,7 +126,7 @@ function nextSteps(db, levels, user, date) {
       out.push({
         score: 70 + next.visits / 100, icon: '🌸', link: `#/spot/${c.spot_id}`,
         title: `${c.name}は、あと 1 回で「${next.name}」`,
-        body: '次の来訪でスタンプが育ち、特典がもらえます。',
+        body: '次に来たとき、スタンプが育って特典がもらえます。',
       });
     }
   }

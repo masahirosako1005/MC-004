@@ -1,4 +1,4 @@
-/* 旅の続きパスポート
+/* またたび（旅の続きパスポート）
    body[data-rank="0〜5"] でアプリ全体が段階的に豪華になる（設計書 6.3） */
 :root {
   --bg: #f6f3ec;
@@ -402,8 +402,56 @@ body[data-rank="5"] .date-chip.is-demo { background: #3a2f10; border-color: var(
 .sw-b { background: var(--primary); }
 
 /* ---------- 誘致を促進するための分析（設計書 16 章） ---------- */
-.toc { position: sticky; top: 64px; z-index: 10; display: flex; gap: 6px; overflow-x: auto; padding: 8px 0; margin: 4px 0; background: var(--bg); }
-.toc .chip { min-height: 34px; font-size: .82rem; }
+/* ダッシュボードの区分タブ：狭い画面は上に横並び、広い画面（タブレット・PC）は左に縦並び */
+.dash-layout { display: grid; gap: 4px; scroll-margin-top: 72px; }
+.dash-nav { position: sticky; top: 64px; z-index: 10; display: flex; gap: 6px; overflow-x: auto; padding: 8px 0; background: var(--bg); }
+.dash-nav button {
+  flex-shrink: 0; display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 12px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface); font: inherit; font-size: .88rem; color: var(--text); cursor: pointer;
+}
+.dash-nav button.active { background: var(--primary); color: var(--primary-ink); border-color: var(--primary); font-weight: 700; }
+.dash-nav-count { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: #fff; font-size: .72rem; font-weight: 700; line-height: 20px; text-align: center; }
+.dash-main { min-width: 0; }
+.dash-panel > h2 { font-size: 1.1rem; margin: 6px 0 4px; }
+.dash-panel > p { margin: 0 0 10px; }
+.dash-grid { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 1000px) { .dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dash-grid.cols3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.dash-more { margin-top: 10px; }
+.stat-note.up { color: var(--ok); font-weight: 700; }
+.stat-note.down { color: #c0533d; font-weight: 700; }
+/* 前年との比較：薄い棒を左に並べる */
+.cols-paired .col-track { gap: 1px; }
+.cols-paired .col-bar { width: 42%; max-width: 20px; }
+.col-prev, .sw-prev { background: color-mix(in srgb, var(--muted) 45%, var(--bg)); }
+.chart-legend { margin: 0 0 4px; }
+/* 事業者画面では利用者用の下部タブを出さない */
+body:has(.biz-head) .tabbar { display: none; }
+.view:has(> .biz-head) { padding-bottom: 32px; }
+.dash-grid > .card { margin: 0; min-width: 0; }
+.dash-grid > .wide { grid-column: 1 / -1; }
+.dash-summary .period-form { margin: 0 0 12px; }
+
+@media (min-width: 768px) {
+  .view:has(> .biz-head) { max-width: 1240px; padding-left: 24px; padding-right: 24px; }
+  .biz-head { display: flex; align-items: flex-end; gap: 16px; margin: 8px 0 4px; }
+  .biz-head .field { flex: 1 1 0; max-width: 360px; margin: 0; }
+  .biz-head .seg { flex: 1 1 0; max-width: 460px; margin: 0; }
+  .dash-summary-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .dash-summary .period-form { flex: 0 1 460px; }
+  .dash-summary .stats { grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .dash-summary .stat-value { font-size: 1.8rem; }
+  .dash-layout { grid-template-columns: 184px minmax(0, 1fr); gap: 20px; align-items: start; }
+  .dash-nav { top: 76px; flex-direction: column; overflow: visible; padding: 8px; background: var(--surface); border: var(--card-border); border-radius: 16px; box-shadow: var(--shadow); }
+  .dash-nav button { width: 100%; min-height: 46px; border: 0; border-radius: 10px; background: none; font-size: .92rem; }
+  .dash-nav button:hover { background: var(--bg); }
+  .dash-nav button.active:hover { background: var(--primary); }
+  .dash-nav-count { margin-left: auto; }
+  .dash-panel > h2 { margin-top: 0; font-size: 1.25rem; }
+  .insight-cards, .funnels { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
+  .dash-grid .cal { grid-template-columns: repeat(6, 1fr); }
+  .dash-grid .wide .cols { height: 220px; }
+  .dash-grid .wide .heat-cell { height: 24px; }
+}
 
 .insight-cards { display: grid; gap: 10px; }
 .insight { display: flex; gap: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); border-left-width: 5px; background: var(--surface); }
@@ -461,7 +509,7 @@ body[data-rank="5"] .date-chip.is-demo { background: #3a2f10; border-color: var(
 /* 利用者ホーム：お店からのお知らせ */
 .shop-notice { border-left: 4px solid var(--accent); padding-left: 10px; margin: 8px 0; }
 .shop-notice .small { margin-top: 2px; }
-.card[id^="dash-"], #notice-card { scroll-margin-top: 120px; }
+#notice-card { scroll-margin-top: 120px; }
 
 /* ---------- 発信機能のブラッシュアップ（設計書 17 章） ---------- */
 .item-img { display: block; width: calc(100% + 32px); max-height: 220px; object-fit: cover; margin: -16px -16px 10px; border-radius: var(--radius) var(--radius) 0 0; }
@@ -475,7 +523,7 @@ body[data-rank="5"] .date-chip.is-demo { background: #3a2f10; border-color: var(
 .cat-chips { padding-top: 0; }
 
 .post-layout { display: grid; gap: 16px; }
-@media (min-width: 900px) { .view:has(.post-layout) { max-width: 980px; } .post-layout { grid-template-columns: 1fr 1fr; align-items: start; } .post-side { position: sticky; top: 72px; } }
+@media (min-width: 900px) { .post-layout { grid-template-columns: 1fr 1fr; align-items: start; } .post-side { position: sticky; top: 72px; } }
 .fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px 0; margin: 0 0 12px; }
 .fieldset legend { font-size: .85rem; color: var(--muted); padding: 0 4px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

@@ -62,7 +62,7 @@ test('次の一歩：あと1回で段階アップ・あと1か所でルート制
   const steps = (await u.get('/api/next-steps')).body;
   const titles = steps.map((s) => s.title).join('\n');
   assert.match(titles, /あと 1 回で「つぼみ」/);
-  assert.match(titles, /今月あと 1 か所で制覇/);
+  assert.match(titles, /今月あと 1 か所でひとめぐり/);
   assert.match(titles, /開催中/);
   assert.ok(steps.length <= 5);
   assert.ok(steps.every((s) => s.link.startsWith('#/')));

@@ -34,7 +34,7 @@ function checkin(db, levels, { userId, code, lat, lng, method, date, welcomeBack
   const spot = db.prepare(
     'SELECT s.id, s.name, s.revisit_coupon, s.business_id, b.name AS business_name, b.welcome_back_coupon FROM spots s LEFT JOIN businesses b ON b.id = s.business_id WHERE s.code = ?',
   ).get(code);
-  if (!spot) throw new HttpError(404, 'QRコードが正しくありません');
+  if (!spot) throw new HttpError(404, 'このQRコードは読み取れませんでした');
   const ym = yearMonth(date);
 
   return tx(db, () => {
@@ -45,7 +45,7 @@ function checkin(db, levels, { userId, code, lat, lng, method, date, welcomeBack
       visitId = db.prepare('INSERT INTO visits(user_id, spot_id, visit_date, lat, lng, method, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
         .run(userId, spot.id, date, lat, lng, method, now).lastInsertRowid;
     } catch (e) {
-      if (/UNIQUE/i.test(String(e.message))) throw new HttpError(409, '今日はすでに記録済みです。また別の日に来てくださいね！');
+      if (/UNIQUE/i.test(String(e.message))) throw new HttpError(409, '今日の足あとはもう残っています。また別の日に「おかえりなさい」を言わせてください');
       throw e;
     }
 
@@ -125,7 +125,7 @@ function checkin(db, levels, { userId, code, lat, lng, method, date, welcomeBack
     const hasEvent = db.prepare("SELECT 1 AS x FROM rewards WHERE user_id = ? AND kind = 'event' AND item_id = ? AND year_month = ?");
     for (const it of evItems) {
       if (!inEventWindow(it, date) || hasEvent.get(userId, it.id, ym)) continue;
-      const title = `「${it.title}」来訪記念`;
+      const title = `「${it.title}」の思い出`;
       const r = db.prepare(
         `INSERT INTO rewards(user_id, kind, spot_id, route_id, stage, year_month, title, coupon, created_at, item_id)
          VALUES (?, 'event', ?, NULL, NULL, ?, ?, ?, ?, ?)`,
@@ -145,7 +145,7 @@ function checkin(db, levels, { userId, code, lat, lng, method, date, welcomeBack
         .run(userId, route.id, ym, now);
       if (ins.changes === 0) continue; // この月は完了済み
       const [y, m] = ym.split('-');
-      const title = `${route.name} 制覇（${y}年${Number(m)}月）`;
+      const title = `${route.name}をめぐった${y}年${Number(m)}月`;
       const r = insReward.run(userId, 'route', null, route.id, null, ym, title, route.route_coupon, now);
       rewards.push({ id: Number(r.lastInsertRowid), kind: 'route', title, coupon: route.route_coupon });
       completedRoutes.push({ id: route.id, name: route.name });

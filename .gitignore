@@ -6,3 +6,4 @@ data/check.db*
 data/uploads/
 data/*-uploads/
 data/demo-login.txt
+data/check-demo-login.txt

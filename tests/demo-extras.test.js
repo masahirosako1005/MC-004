@@ -45,7 +45,7 @@ test('デモ用の追加データ：一度だけ投入され、デモ利用者�
       assert.ok(fs.existsSync(path.join(uploadDir, img)));
       // 次の一歩：今月あと 1 か所でルート制覇・保存したイベントが開催中
       const steps = nextSteps(db, LEVELS, { id: demo.id, demo_date: null }, '2026-11-09').map((s) => s.title).join('\n');
-      assert.match(steps, /今月あと 1 か所で制覇/);
+      assert.match(steps, /今月あと 1 か所でひとめぐり/);
       assert.match(steps, /渡り鳥ウォッチング/);
       // 過去の利用者の声
       assert.ok(q('SELECT COUNT(*) AS c FROM feedback').c > 100);

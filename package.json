@@ -2,7 +2,7 @@
   "name": "tabi-no-tsuzuki-passport",
   "version": "1.0.0",
   "private": true,
-  "description": "旅の続きパスポート（デモ版）",
+  "description": "またたび — 旅の続きパスポート（デモ版）",
   "main": "server.js",
   "engines": {
     "node": ">=24"

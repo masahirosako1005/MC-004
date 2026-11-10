@@ -21,10 +21,15 @@ function qrImage(code) {
 const ymLabel = (ym) => { const [y, m] = ym.split('-').map(Number); return `${y}年${m}月`; };
 const shortYm = (ym) => String(Number(ym.split('-')[1]));
 const pct = (a, b) => (b ? `${Math.round((a / b) * 1000) / 10}%` : '―');
+/** 広い画面で横いっぱいに使うグラフの印 */
+const wide = (el) => { el.classList.add('wide'); return el; };
 
 // ---------------- グラフ部品（1 系列。値は表でも見られる） ----------------
-function statTile(label, value, note) {
-  return h('div', { class: 'stat' }, h('div', { class: 'stat-label' }, label), h('div', { class: 'stat-value' }, value), note ? h('div', { class: 'stat-note' }, note) : null);
+/** dir = 'up' | 'down' を渡すと、補足を増減の色と矢印つきで表示する */
+function statTile(label, value, note, dir) {
+  const arrow = dir === 'up' ? '▲ ' : dir === 'down' ? '▼ ' : '';
+  return h('div', { class: 'stat' }, h('div', { class: 'stat-label' }, label), h('div', { class: 'stat-value' }, value),
+    note ? h('div', { class: `stat-note${dir ? ` ${dir}` : ''}` }, arrow + note) : null);
 }
 
 function dataTable(head, rows) {
@@ -34,21 +39,29 @@ function dataTable(head, rows) {
       h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c, i) => (i === 0 ? h('th', { scope: 'row' }, c) : h('td', {}, c)))))))));
 }
 
-/** 縦棒グラフ：data = [{ label, value, tip, row }] */
-function columnChart(title, data, unit, tableHead) {
-  const max = Math.max(1, ...data.map((d) => d.value));
+/** 縦棒グラフ：data = [{ label, value, tip, row, prev }]。prev があれば比較用の薄い棒を左に並べる（legend = [比較の名前, 本体の名前]） */
+function columnChart(title, data, unit, tableHead, legend) {
+  const paired = data.some((d) => d.prev !== undefined);
+  const max = Math.max(1, ...data.map((d) => Math.max(d.value, d.prev || 0)));
   const peak = data.reduce((a, d) => (d.value > a.value ? d : a), data[0] || { value: 0 });
-  const bars = h('div', { class: 'cols', role: 'img', 'aria-label': `${title}のグラフ` }, data.map((d) => {
+  const bars = h('div', { class: `cols${paired ? ' cols-paired' : ''}`, role: 'img', 'aria-label': `${title}のグラフ` }, data.map((d) => {
     const bar = h('div', { class: 'col-bar' });
     bar.style.height = `${(d.value / max) * 100}%`;
+    let prevBar = null;
+    if (paired) {
+      prevBar = h('div', { class: 'col-bar col-prev' });
+      prevBar.style.height = `${((d.prev || 0) / max) * 100}%`;
+    }
     const tip = d.tip || `${d.label}：${d.value}${unit}`;
     return h('div', { class: 'col', tabindex: 0, title: tip, 'data-tip': tip },
-      h('div', { class: 'col-track' }, bar),
+      h('div', { class: 'col-track' }, prevBar, bar),
       h('div', { class: 'col-label' }, d.label));
   }));
   return h('section', { class: 'chart' },
     h('h3', {}, title),
     h('div', { class: 'chart-meta' }, peak && peak.value > 0 ? `最大：${peak.tip || `${peak.label} ${peak.value}${unit}`}` : 'データがありません'),
+    paired && legend ? h('div', { class: 'split-legend chart-legend' },
+      h('span', {}, h('i', { class: 'sw sw-b' }), legend[1]), h('span', {}, h('i', { class: 'sw sw-prev' }), legend[0])) : null,
     bars,
     dataTable(tableHead || ['区分', `値（${unit}）`], data.map((d) => d.row || [d.tipLabel || d.label, d.value])));
 }
@@ -177,15 +190,18 @@ export async function renderBusiness(view) {
     });
 
     const s = d.summary;
-    const yoyText = ins.yoy.changeRate === null ? '前年データなし' : `前年同期比 ${ins.yoy.changeRate > 0 ? '+' : ''}${ins.yoy.changeRate}%`;
+    const dirOf = (n) => (n > 0 ? 'up' : n < 0 ? 'down' : undefined);
+    const signed = (n) => `${n > 0 ? '+' : ''}${n}`;
+    const yoyText = ins.yoy.changeRate === null ? '前年データなし' : `前年同期比 ${signed(ins.yoy.changeRate)}%`;
+    const repeatDiff = Math.round((s.repeatRate - ins.regional.region.repeatRate) * 10) / 10;
     const summary = h('div', { class: 'stats' },
-      statTile('来訪数', `${s.visits}回`, yoyText),
+      statTile('来訪数', `${s.visits}回`, yoyText, ins.yoy.changeRate === null ? undefined : dirOf(ins.yoy.changeRate)),
       statTile('来訪者数', `${s.visitors}人`),
       statTile('新規来訪者', `${s.newVisitors}人`, '初めての来訪が期間内'),
-      statTile('再訪率', `${s.repeatRate}%`, `地域平均 ${ins.regional.region.repeatRate}%`));
+      statTile('再訪率', `${s.repeatRate}%`, `地域平均 ${ins.regional.region.repeatRate}%（${signed(repeatDiff)}pt）`, dirOf(repeatDiff)));
 
     // --- 気づきと次の一手 ---
-    const cards = ins.cards.length ? h('div', { class: 'insight-cards' }, ins.cards.map((c) => {
+    const insightCard = (c) => {
       const act = c.action ? h('button', { type: 'button', class: 'btn btn-small btn-accent' }, c.action.label) : null;
       if (act) {
         act.addEventListener('click', () => {
@@ -196,7 +212,8 @@ export async function renderBusiness(view) {
       return h('article', { class: `insight insight-${c.level}` },
         h('div', { class: 'insight-icon', 'aria-hidden': 'true' }, c.icon),
         h('div', {}, h('h3', {}, c.title), h('p', {}, c.body), act));
-    })) : emptyNote('いまは特に気になる点はありません');
+    };
+    const cards = ins.cards.length ? h('div', { class: 'insight-cards' }, ins.cards.map(insightCard)) : emptyNote('いまは特に気になる点はありません');
 
     // --- 見込み ---
     const fMax = Math.max(1, ...ins.forecast.map((f) => f.saving));
@@ -290,11 +307,11 @@ export async function renderBusiness(view) {
       d.monthly.map((m) => {
         const prev = yoyByMonth.get(m.month) || 0;
         return {
-          label: shortYm(m.month), value: m.visits,
+          label: shortYm(m.month), value: m.visits, prev,
           tip: `${ymLabel(m.month)}：来訪 ${m.visits}回（前年 ${prev}回）・来訪者 ${m.visitors}人`,
           row: [ymLabel(m.month), m.visits, prev, prev ? `${Math.round(((m.visits - prev) / prev) * 100)}%` : '―'],
         };
-      }), '回', ['月', '来訪数（回）', '前年同月（回）', '増減']);
+      }), '回', ['月', '来訪数（回）', '前年同月（回）', '増減'], ['前年同月', '期間内']);
 
     const mix = h('section', { class: 'chart' },
       h('h3', {}, '来訪の内訳（初回／再訪）'),
@@ -332,9 +349,7 @@ export async function renderBusiness(view) {
       dataTable(['曜日', ...HOURS.map((x) => `${x}時`)], ins.heatmap.map((row, wd) => [WEEKDAYS[wd], ...row])));
 
     // --- 来訪者 ---
-    const attrs = h('div', {},
-      h('p', { class: 'small muted' }, '3人未満の区分は「その他」にまとめています。'),
-      shareBars('性別', d.attributes.gender), shareBars('年代', d.attributes.ageGroup), shareBars('居住地域', d.attributes.region));
+    const attrs = [shareBars('性別', d.attributes.gender), shareBars('年代', d.attributes.ageGroup), shareBars('居住地域', d.attributes.region)];
 
     // --- 回遊・連携 ---
     const co = h('section', { class: 'chart' },
@@ -374,41 +389,89 @@ export async function renderBusiness(view) {
 
     // --- 利用者の声（F-17：ひとこと・フォロー・四季） ---
     const V = d.voice;
-    const voice = h('div', {},
-      h('div', { class: 'stats' },
+    const voice = [
+      wide(h('section', { class: 'chart' }, h('div', { class: 'stats' },
         statTile('フォロー中の人', `${V.followers}人`, '新着イベントを待っている人'),
         statTile('また来たい度', V.feedback.average === null ? '―' : `★ ${V.feedback.average}`, `ひとこと ${V.feedback.count}件（期間内）`),
-        statTile('四季コンプリート', `${V.seasonComplete}人`, '自店の四季すべてに来た人')),
+        statTile('四季コンプリート', `${V.seasonComplete}人`, '自店の四季すべてに来た人')))),
       V.feedback.count ? shareBars('また来たい度の分布', [5, 4, 3, 2, 1].map((n) => ({ label: '★'.repeat(n), count: V.feedback.distribution[n - 1] })), '件') : null,
       h('section', { class: 'chart' }, h('h3', {}, '最近のひとこと'),
         V.feedback.recent.length ? h('ul', { class: 'list compact' }, V.feedback.recent.map((f) => h('li', {},
           h('span', { class: 'stars-view', 'aria-label': `また来たい度 ${f.rating}` }, '★'.repeat(f.rating) + '☆'.repeat(5 - f.rating)), ' ',
           h('span', {}, f.comment), h('span', { class: 'small muted' }, ` ${f.date}`)))) : emptyNote('まだひとことはありません'),
-        h('p', { class: 'small muted' }, '名前などは表示しません。')));
-
-    // --- 目次 ---
-    const SECTIONS = [
-      ['next', '次の一手'], ['ahead', '見込み'], ['attract', '誘致'], ['visits', '来訪'], ['people', '来訪者'], ['voice', '声'], ['tour', '回遊・連携'], ['compare', '比較・特典'],
+        h('p', { class: 'small muted' }, '名前などは表示しません。')),
     ];
-    const toc = h('nav', { class: 'toc', 'aria-label': 'ダッシュボードの目次' }, SECTIONS.map(([id, label]) => h('button', {
-      type: 'button', class: 'chip', onclick: () => document.getElementById(`dash-${id}`)?.scrollIntoView({ behavior: 'smooth' }),
-    }, label)));
-    const sec = (id, title, ...kids) => h('section', { class: 'card', id: `dash-${id}` }, h('h2', {}, title), ...kids);
+
+    // --- 区分の切り替え（広い画面は左のタブ、狭い画面は上の横並び）。1 区分ずつ表示する ---
+    // --- 概要：各区分の要点だけを 1 画面に。詳しくは各区分へ ---
+    const more = (id, label) => h('button', { type: 'button', class: 'btn btn-ghost btn-small dash-more', onclick: () => show(id, true) }, `${label} ›`);
+    const overview = [
+      wide(h('section', { class: 'chart' }, h('h3', {}, 'いま注目の提案'),
+        ins.cards.length ? h('div', { class: 'insight-cards' }, ins.cards.slice(0, 2).map(insightCard)) : emptyNote('いまは特に気になる点はありません'),
+        ins.cards.length ? more('next', `提案をすべて見る（${ins.cards.length}件）`) : null)),
+      h('section', { class: 'chart' }, h('h3', {}, '今月・来月の来訪見込み'),
+        h('div', { class: 'stats' }, ins.forecast.slice(0, 2).map((f) => (f.items.length
+          ? statTile(ymLabel(f.month), `約${f.expected}人`, `「次やりたい」に保存中 ${f.saving}人`)
+          : statTile(ymLabel(f.month), '―', '自店のイベントなし')))),
+        more('ahead', '見込みを詳しく見る')),
+      h('section', { class: 'chart' }, h('h3', {}, '地域全体との比較'),
+        h('ul', { class: 'cmp' }, cmpRow('再訪率', R.biz.repeatRate, R.region.repeatRate), cmpRow('誘致率', R.biz.attractionRate, R.region.attractionRate)),
+        more('compare', '比較を詳しく見る')),
+    ];
+
+    // [id, アイコン, タブ名, 見出し, 説明, 中身（グラフはカードにして並べる）, 件数バッジ, 並べ方の指定]
+    const SECTIONS = [
+      ['overview', '🏠', '概要', '概要', '各区分の要点です。詳しくは左（上）のタブから見られます。', overview],
+      ['next', '💡', '次の一手', '気づきと次の一手', '分析から、決まりごとに沿って自動で提案しています。', cards, ins.cards.length],
+      ['ahead', '📅', '見込み', 'これからの見込み', null, [wide(forecast), near, dormant]],
+      ['attract', '🎯', '誘致', '誘致', null, [wide(funnel), events, categories, wide(calendar)]],
+      ['visits', '📊', '来訪', '来訪', null, [wide(monthly), mix, stages, wide(heat)]],
+      ['people', '👥', '来訪者', '来訪者の属性', '3人未満の区分は「その他」にまとめています。', attrs, 0, 'cols3'],
+      ['voice', '💬', '声', '利用者の声', null, voice],
+      ['tour', '🧭', '回遊・連携', '回遊・連携', null, [co, routes]],
+      ['compare', '🏅', '比較・特典', '地域との比較・特典', null, [regional, rewards, wide(legacy)]],
+    ];
+    let cur = SECTIONS.some((x) => x[0] === store.get('biz:dash')) ? store.get('biz:dash') : 'overview';
+    const navBtns = new Map();
+    const panels = new Map();
+    const layout = h('div', { class: 'dash-layout' });
+    const show = (id, byUser) => {
+      cur = id;
+      store.set('biz:dash', id);
+      for (const [k, b] of navBtns) { b.classList.toggle('active', k === id); b.setAttribute('aria-selected', String(k === id)); }
+      for (const [k, p] of panels) p.hidden = k !== id;
+      if (byUser) {
+        navBtns.get(id).scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        if (layout.getBoundingClientRect().top < 0) layout.scrollIntoView({ block: 'start' });
+      }
+    };
+    const nav = h('nav', { class: 'dash-nav', role: 'tablist', 'aria-label': 'ダッシュボードの区分' }, SECTIONS.map(([id, icon, label, , , , count]) => {
+      const b = h('button', { type: 'button', role: 'tab', id: `dash-tab-${id}`, 'aria-controls': `dash-${id}`, onclick: () => show(id, true) },
+        h('span', { class: 'dash-nav-icon', 'aria-hidden': 'true' }, icon), h('span', { class: 'dash-nav-label' }, label),
+        count ? h('span', { class: 'dash-nav-count', 'aria-label': `${count}件` }, String(count)) : null);
+      navBtns.set(id, b);
+      return b;
+    }));
+    const main = h('div', { class: 'dash-main' }, SECTIONS.map(([id, icon, , title, intro, kids, , gridClass]) => {
+      const content = Array.isArray(kids)
+        ? h('div', { class: `dash-grid${gridClass ? ` ${gridClass}` : ''}` }, kids.filter(Boolean).map((k) => { k.classList.add('card'); return k; }))
+        : kids;
+      const p = h('section', { class: 'dash-panel', id: `dash-${id}`, role: 'tabpanel', 'aria-labelledby': `dash-tab-${id}` },
+        h('h2', {}, `${icon} ${title}`), intro ? h('p', { class: 'small muted' }, intro) : null, content);
+      panels.set(id, p);
+      return p;
+    }));
+    layout.append(nav, main);
+    show(cur, false);
 
     body.replaceChildren(
-      h('section', { class: 'card' },
-        h('h2', {}, 'ダッシュボード'),
-        h('p', { class: 'small muted' }, `${ymLabel(d.period.from)}〜${ymLabel(d.period.to)}の実績です。数字は集計値のみで、個人は分かりません。`),
-        pForm, summary),
-      toc,
-      sec('next', '💡 気づきと次の一手', h('p', { class: 'small muted' }, '分析から、決まりごとに沿って自動で提案しています。'), cards),
-      sec('ahead', '📅 これからの見込み', forecast, near, dormant),
-      sec('attract', '🎯 誘致', funnel, events, categories, calendar),
-      sec('visits', '📊 来訪', monthly, mix, stages, heat),
-      sec('people', '👥 来訪者の属性', attrs),
-      sec('voice', '💬 利用者の声', voice),
-      sec('tour', '🧭 回遊・連携', co, routes),
-      sec('compare', '🏅 地域との比較・特典', regional, rewards, legacy));
+      h('section', { class: 'card dash-summary' },
+        h('div', { class: 'dash-summary-head' },
+          h('div', {}, h('h2', {}, 'ダッシュボード'),
+            h('p', { class: 'small muted' }, `${ymLabel(d.period.from)}〜${ymLabel(d.period.to)}の実績です。数字は集計値のみで、個人は分かりません。`)),
+          pForm),
+        summary),
+      layout);
   }
 
   // ======== QR コード ========
@@ -418,7 +481,7 @@ export async function renderBusiness(view) {
       qrImage(s.code),
       h('div', { class: 'qr-spot' }, s.name),
       h('div', { class: 'qr-code-text' }, `コード：${s.code}`),
-      h('div', { class: 'small' }, '旅の続きパスポートで読み取ってスタンプを集めよう'))));
+      h('div', { class: 'small' }, 'アプリ「またたび」で読み取ってスタンプを集めよう'))));
     body.replaceChildren(h('section', { class: 'card' },
       h('h2', {}, '店頭掲示用 QR コード'),
       h('p', { class: 'small muted' }, '印刷して店頭に掲示すると、来訪者がスタンプを獲得できます。'),
@@ -430,8 +493,7 @@ export async function renderBusiness(view) {
   view.replaceChildren(
     h('div', { class: 'notice' }, 'デモ機能：事業者画面は、事業者ごとの 6 桁のコードで操作します（本番では事業者のログインが必要です）'),
     h('h1', { class: 'page-title' }, '事業者画面'),
-    h('label', { class: 'field' }, '事業者', sel),
-    tabBar,
+    h('div', { class: 'biz-head' }, h('label', { class: 'field' }, '事業者', sel), tabBar),
     body,
     h('p', { class: 'center small' }, h('a', { href: '#/home' }, '利用者画面へ戻る')));
   await load();

@@ -31,7 +31,7 @@ function svg(tag, attrs = {}, ...kids) {
 
 export function routeMap(data, selectedRouteId) {
   const byId = new Map(data.spots.map((s) => [s.id, s]));
-  const root = svg('svg', { viewBox: '0 0 100 100', class: 'map', role: 'img', 'aria-label': 'N西市の回遊マップ（イラスト）' });
+  const root = svg('svg', { viewBox: '0 0 100 100', class: 'map', role: 'img', 'aria-label': 'N西市の寄り道マップ（イラスト）' });
   // 海と陸（架空のイラスト）
   root.append(
     svg('rect', { x: 0, y: 0, width: 100, height: 100, class: 'map-sea' }),
@@ -57,7 +57,7 @@ export function routeMap(data, selectedRouteId) {
     const inRoute = selRoute && selRoute.spotIds.includes(s.id);
     const doneThisMonth = selRoute && selRoute.visitedThisMonth.includes(s.id);
     const g = svg('a', { href: `#/spot/${s.id}`, class: `map-spot ${inRoute ? 'in-route' : ''}` },
-      svg('title', {}, `${s.name}${s.visits ? `（来訪 ${s.visits} 回）` : '（未訪問）'}`),
+      svg('title', {}, `${s.name}${s.visits ? `（足あと ${s.visits} 回）` : '（これから）'}`),
       svg('circle', { cx: s.x, cy: s.y, r: s.fourSeasons ? 5 : 4.2, class: `map-dot ${s.visits ? 'visited' : ''} ${s.fourSeasons ? 'four' : ''}` }),
       svg('text', { x: s.x, y: s.y + 1.6, 'text-anchor': 'middle', class: 'map-stamp' }, s.visits ? STAMP_ICONS[s.stage] : '・'),
       svg('text', { x: s.x, y: s.y + 8.5, 'text-anchor': 'middle', class: 'map-label' }, s.name.replace(/（.*）/, '')),
@@ -70,7 +70,7 @@ export function routeMap(data, selectedRouteId) {
     return h('span', { class: r.id === selectedRouteId ? 'sel' : '' }, sw, r.name);
   }));
   return h('div', { class: 'map-wrap' }, root, legend,
-    h('p', { class: 'small muted' }, 'イラストの地図です（実際の位置や距離とは異なります）。スタンプ＝あなたの来訪、✓＝今月訪問済み。'));
+    h('p', { class: 'small muted' }, 'イラストの地図です（実際の位置や距離とは異なります）。スタンプ＝あなたの足あと、✓＝今月立ち寄った場所。'));
 }
 
 // ---------------- 写真の縮小（長辺 1200px の JPEG） ----------------
@@ -145,7 +145,7 @@ export function presentReward(w, onUse) {
   });
   openModal(
     h('div', { class: 'present' },
-      h('div', { class: 'present-kind' }, { route: '回遊ボーナス', event: 'イベント特典', season: '四季コンプリート', stamp: '再訪ボーナス', early: '早期予約の特典', welcome: 'おかえり特典' }[w.kind] || '特典'),
+      h('div', { class: 'present-kind' }, { route: '寄り道のごほうび', event: 'イベント特典', season: '四季コンプリート', stamp: 'スタンプのお祝い', early: '早期予約の特典', welcome: 'おかえり特典' }[w.kind] || '特典'),
       h('div', { class: 'present-coupon', id: 'modal-title' }, w.coupon),
       h('div', { class: 'present-title' }, w.title),
       h('div', { class: 'present-code' }, h('span', {}, '確認番号'), h('b', {}, w.code)),
@@ -214,7 +214,7 @@ export async function renderReview(view, me, year) {
       h('div', { class: 'rv-title' }, `${me.nickname}さんの N西`),
       r.visits ? h('div', {},
         h('div', { class: 'rv-grid' },
-          stat('来訪', `${r.visits}回`), stat('訪れた場所', `${r.spots}/${r.totalSpots}`), stat('旅した月', `${r.activeMonths}か月`), stat('回遊制覇', `${r.laps}周`)),
+          stat('足あと', `${r.visits}回`), stat('訪れた場所', `${r.spots}/${r.totalSpots}`), stat('旅した月', `${r.activeMonths}か月`), stat('寄り道', `${r.laps}周`)),
         r.favorite ? h('p', { class: 'rv-fav' }, 'いちばん通った場所', h('strong', {}, r.favorite.name), `${r.favorite.visits}回`) : null,
         h('div', { class: 'rv-seasons' }, SEASON_ORDER.map((s) => h('span', { class: r.seasons.includes(s) ? 'on' : '' }, SEASON_ICON[s], s))),
         h('p', { class: 'small' }, `${fmtDate(r.firstVisit)} にはじまり、${fmtDate(r.lastVisit)} まで。`),
@@ -222,7 +222,7 @@ export async function renderReview(view, me, year) {
         h('p', { class: 'rv-next' }, r.seasons.length < 4
           ? `まだ出会っていない季節：${SEASON_ORDER.filter((s) => !r.seasons.includes(s)).join('・')}。来年はその季節の N西へ。`
           : '四季すべての N西に出会いました。来年も、旅の続きを。'))
-        : emptyNote('この年の来訪はまだありません')));
+        : emptyNote('この年の足あとはまだありません')));
 }
 
 // ---------------- はじめての人向けの案内 ----------------
@@ -230,12 +230,12 @@ export function maybeOnboarding(force = false) {
   if (!force && store.get('onboarded')) return;
   store.set('onboarded', '1');
   const steps = [
-    ['📷', 'スポットで QR を読み取る', '中央の「来訪の記録」を押すと、すぐにカメラが起動します。'],
+    ['📷', 'スポットで QR を読み取る', '中央の「足あとを残す」を押すと、すぐにカメラが起動します。'],
     ['☆', '「次やりたい」を保存する', '気になる季節のイベントを保存すると、その月にお知らせします。'],
     ['🌱', 'スタンプが育つ', '来るたびにスタンプが成長し、特典や称号がもらえます。四季をめぐると特別な称号も。'],
   ];
   openModal(
-    h('h2', { id: 'modal-title' }, '旅の続きパスポートへようこそ'),
+    h('h2', { id: 'modal-title' }, 'またたびへようこそ'),
     h('ol', { class: 'onboard' }, steps.map(([i, t, d]) => h('li', {}, h('span', { class: 'onboard-icon', 'aria-hidden': 'true' }, i), h('div', {}, h('strong', {}, t), h('p', { class: 'small muted' }, d))))));
 }
 

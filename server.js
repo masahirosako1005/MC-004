@@ -1,4 +1,4 @@
-// 旅の続きパスポート — サーバー起動（Node.js 標準モジュールと node:sqlite のみ使用）
+// またたび（旅の続きパスポート） — サーバー起動（Node.js 標準モジュールと node:sqlite のみ使用）
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -117,7 +117,7 @@ function main() {
     process.exit(1);
   });
   server.listen(PORT, HOST, () => {
-    console.log(`旅の続きパスポート: http://localhost:${PORT}/`);
+    console.log(`またたび: http://localhost:${PORT}/`);
   });
 }
 
