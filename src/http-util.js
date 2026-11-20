@@ -8,21 +8,28 @@ class HttpError extends Error {
   }
 }
 
-const SECURITY_HEADERS = {
-  'Content-Security-Policy':
-    "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
-  'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'no-referrer',
-  'X-Frame-Options': 'DENY',
-  'Permissions-Policy': 'camera=(self), geolocation=(self), microphone=()',
-};
+/**
+ * すべての応答に付けるヘッダー。
+ * 他のページへの埋め込みは禁止する。allowSameOriginEmbedding が true のときだけ、
+ * 同じサーバーのページ（発表資料）への埋め込みを許可する（設計書 24 章）。
+ */
+function securityHeaders(allowSameOriginEmbedding = false) {
+  const frameAncestors = allowSameOriginEmbedding ? "'self'" : "'none'";
+  return {
+    'Content-Security-Policy':
+      `default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors ${frameAncestors}; form-action 'self'`,
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'X-Frame-Options': allowSameOriginEmbedding ? 'SAMEORIGIN' : 'DENY',
+    'Permissions-Policy': 'camera=(self), geolocation=(self), microphone=()',
+  };
+}
 
 function sendJson(res, status, body, extraHeaders = {}) {
   const data = JSON.stringify(body);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-    ...SECURITY_HEADERS,
     ...extraHeaders,
   });
   res.end(data);
@@ -79,4 +86,4 @@ function parseCookies(header) {
   return out;
 }
 
-module.exports = { HttpError, sendJson, readJson, parseCookies, SECURITY_HEADERS };
+module.exports = { HttpError, sendJson, readJson, parseCookies, securityHeaders };

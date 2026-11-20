@@ -175,3 +175,30 @@ test('R13 お知らせの効果：送信後に来訪した対象者の数', asyn
   assert.equal(mine.visitedAfter, 1);
   assert.ok(mine.recipients >= 2);
 });
+
+/** 画面・API・見つからないとき、のそれぞれの応答ヘッダー */
+async function headersOfEachKind() {
+  const paths = ['/', '/api/biz/businesses', '/no-such-file.html', '/api/no-such-api'];
+  return Promise.all(paths.map(async (p) => (await fetch(app.base + p)).headers));
+}
+
+test('S8 埋め込みの禁止：既定ではどの応答も、他のページへの埋め込みを禁止する', async () => {
+  for (const h of await headersOfEachKind()) {
+    assert.equal(h.get('x-frame-options'), 'DENY');
+    assert.match(h.get('content-security-policy'), /frame-ancestors 'none'/);
+    assert.equal(h.get('x-content-type-options'), 'nosniff');
+  }
+});
+
+test('S8 埋め込みの許可：設定がオンのときだけ、同じサーバーのページへの埋め込みを許可する', async () => {
+  app.ctx.appConfig.allowSameOriginEmbedding = true;
+  try {
+    for (const h of await headersOfEachKind()) {
+      assert.equal(h.get('x-frame-options'), 'SAMEORIGIN');
+      assert.match(h.get('content-security-policy'), /frame-ancestors 'self'/);
+      assert.doesNotMatch(h.get('content-security-policy'), /frame-ancestors [^;]*(\*|http)/, '他のサーバーには許可しない');
+    }
+  } finally {
+    delete app.ctx.appConfig.allowSameOriginEmbedding;
+  }
+});

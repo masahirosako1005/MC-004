@@ -2,7 +2,7 @@
 // リクエストの振り分け：API と静的ファイル配信
 const fs = require('fs');
 const path = require('path');
-const { HttpError, sendJson, readJson, parseCookies, SECURITY_HEADERS } = require('./http-util');
+const { HttpError, sendJson, readJson, parseCookies, securityHeaders } = require('./http-util');
 const { matchRoute } = require('./api');
 const auth = require('./auth');
 
@@ -35,7 +35,7 @@ function serveStatic(publicDir, pathname, res) {
   if (!type) return notFound(res);
   fs.readFile(file, (err, data) => {
     if (err) return notFound(res);
-    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache', ...SECURITY_HEADERS });
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache' });
     res.end(data);
   });
 }
@@ -47,13 +47,13 @@ function serveUpload(uploadDir, pathname, res) {
   if (!m || !uploadDir) return notFound(res);
   fs.readFile(path.join(uploadDir, m[1]), (err, data) => {
     if (err) return notFound(res);
-    res.writeHead(200, { 'Content-Type': UPLOAD_TYPES[m[2]], 'Cache-Control': 'public, max-age=3600', ...SECURITY_HEADERS });
+    res.writeHead(200, { 'Content-Type': UPLOAD_TYPES[m[2]], 'Cache-Control': 'public, max-age=3600' });
     res.end(data);
   });
 }
 
 function notFound(res) {
-  res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS });
+  res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
   res.end('Not Found');
 }
 
@@ -67,6 +67,9 @@ function checkWriteRequest(req) {
 
 function createHandler(ctx) {
   return async function handle(req, res) {
+    // セキュリティ用のヘッダーは、どの応答にも必ず付ける
+    const allowEmbedding = Boolean(ctx.appConfig && ctx.appConfig.allowSameOriginEmbedding);
+    for (const [name, value] of Object.entries(securityHeaders(allowEmbedding))) res.setHeader(name, value);
     let url;
     try {
       url = new URL(req.url, 'http://localhost');
@@ -90,7 +93,7 @@ function createHandler(ctx) {
       const out = await route.handler(ctx, { user, token, params, body, query: url.searchParams, ip: req.socket.remoteAddress || '', headers: req.headers });
       if (out.raw) {
         // 本人だけが見られる写真など（設計書 18.3）
-        res.writeHead(200, { 'Content-Type': out.type, 'Cache-Control': 'private, no-store', ...SECURITY_HEADERS });
+        res.writeHead(200, { 'Content-Type': out.type, 'Cache-Control': 'private, no-store' });
         return res.end(out.raw);
       }
       sendJson(res, out.status || 200, out.body, out.headers);

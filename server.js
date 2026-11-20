@@ -27,7 +27,7 @@ const DEMO_LOGIN_FILE = path.join(path.dirname(DB_FILE), DB_BASE === 'app' ? 'de
 
 /** アプリの設定（config/app.json）。無ければ既定値 */
 function loadAppConfig() {
-  const def = { demoMode: true, loginLimit: { windowMinutes: 10, maxAttempts: 10 }, maxSessionsPerUser: 5, welcomeBackDays: 180 };
+  const def = { demoMode: true, allowSameOriginEmbedding: false, loginLimit: { windowMinutes: 10, maxAttempts: 10 }, maxSessionsPerUser: 5, welcomeBackDays: 180 };
   try {
     const c = JSON.parse(fs.readFileSync(APP_CONFIG_FILE, 'utf8'));
     return { ...def, ...c, loginLimit: { ...def.loginLimit, ...(c.loginLimit || {}) } };
@@ -105,6 +105,7 @@ function main() {
     db, levels, appConfig, publicDir: path.join(ROOT, 'public'), uploadDir: UPLOAD_DIR, now: () => new Date(),
   });
   if (!appConfig.demoMode) console.log('デモ機能はオフです（config/app.json の demoMode）');
+  if (appConfig.allowSameOriginEmbedding) console.log('同じサーバーのページへの埋め込みを許可しています（config/app.json の allowSameOriginEmbedding）');
   const server = http.createServer(handler);
   server.on('error', (e) => {
     if (e.code === 'EADDRINUSE') {
