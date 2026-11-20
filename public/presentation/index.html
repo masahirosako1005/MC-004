@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>またたび — 発表資料</title>
+<!-- アプリと同じサーバーから配信する。CSP により、スクリプト・スタイルは別ファイルに分ける（設計書 24 章） -->
+<link rel="stylesheet" href="/presentation/deck.css">
+<script src="/presentation/deck.js" defer></script>
+</head>
+<body>
+<div class="stage" id="stage">
+
+  <!-- 空と風景。場面が進むと、夜から朝へ変わる -->
+  <div class="sky" aria-hidden="true">
+    <div class="sky-dawn"></div>
+    <div class="sky-day"></div>
+    <div class="stars"></div>
+    <div class="scenery">
+      <div class="sun"></div>
+      <div class="beam"></div>
+      <img src="/presentation/scenery.svg" alt="">
+    </div>
+  </div>
+
+  <!-- ===== 場面 1：チーム紹介（1:00） ===== -->
+  <section class="slide slide-title" data-scene="0" data-layout="hero">
+    <img class="mascot" src="/presentation/tanoraku-ai.png" alt="シンボルキャラクター「たのラク愛」">
+    <div class="title-body">
+      <p class="kicker">生成AI駆動開発スプリント</p>
+      <h1 class="brand">またたび</h1>
+      <p class="thread"></p>
+      <p class="tagline">「また来よう。」には<br><ruby>理由<rt>わけ</rt></ruby>がある。</p>
+      <p class="team-name">CS部たのラク親衛隊<span>シンボルキャラクター　たのラク愛</span></p>
+    </div>
+    <p class="key-hint" id="key-hint">S：タイマー開始　→：次へ　←：戻る　F：全画面　H：時計を隠す</p>
+  </section>
+
+  <section class="slide" data-scene="0">
+    <header class="head"><span class="no">01</span><span class="label">チーム紹介 ─ CS部たのラク親衛隊</span></header>
+    <h2 class="title">AI を、<em>使う側</em>から、<em>つくる側</em>へ。</h2>
+    <p class="team-lead">カスタマーサクセス部で AI・DX 戦略を担う <b>FDE チーム</b>です。<br>「AI ファーストコンタクトセンタ」の実現へ、自ら AI 基盤を使い倒して実装を加速させています。</p>
+    <ol class="e2e">
+      <li class="e2e-label">END TO END</li>
+      <li>業務課題の棚卸し</li>
+      <li>仕様検討</li>
+      <li>構築</li>
+      <li>運用</li>
+    </ol>
+    <div class="team-grid">
+      <div class="members">
+        <div class="member">
+          <p class="member-role">メンバー</p>
+          <p class="member-name">多井誠人</p>
+        </div>
+        <div class="member">
+          <p class="member-role">メンバー</p>
+          <p class="member-name">小泉浩平</p>
+        </div>
+        <div class="member">
+          <p class="member-role">メンバー</p>
+          <p class="member-name">山本智也</p>
+        </div>
+        <div class="member member-ai">
+          <p class="member-role">開発担当の AI</p>
+          <p class="member-name">Claude Code</p>
+        </div>
+      </div>
+      <div class="community">
+        <p class="community-num"><b data-count="1600">1,600</b>人が参加する</p>
+        <p class="community-name">「たのラクコミュニティ」を運営</p>
+        <p class="community-motto">「楽しみながら、楽を見つけよう」</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 場面 2：課題とコンセプト（0:40） ===== -->
+  <section class="slide slide-statement" data-scene="1">
+    <header class="head"><span class="no">02</span><span class="label">課題</span></header>
+    <p class="statement">観光は、<br><em>一度で</em>終わってしまう。</p>
+    <p class="statement-sub">情報は、調べれば手に入る。<br>足りないのは「もう一度行く理由」。</p>
+  </section>
+
+  <section class="slide slide-concept" data-scene="1">
+    <header class="head"><span class="no">02</span><span class="label">コンセプト</span></header>
+    <div class="concept">
+      <div class="concept-text">
+        <p class="statement">「また来よう。」<br>には<ruby>理由<rt>わけ</rt></ruby>がある。</p>
+        <p class="concept-lead">観光客が “また来たい” を<em>約束</em>として残し、<br>地域と一緒に<em>再訪の理由</em>を育てる。</p>
+      </div>
+      <div class="loop">
+        <svg class="loop-ring" viewBox="0 0 400 400" aria-hidden="true">
+          <circle class="loop-track" cx="200" cy="200" r="168" fill="none" stroke-width="2"/>
+          <circle class="loop-draw" cx="200" cy="200" r="168" fill="none" stroke-width="5" stroke-linecap="round" pathLength="100"/>
+          <circle class="loop-dot" cx="81" cy="81" r="13"/>
+          <circle class="loop-dot" cx="319" cy="81" r="13"/>
+          <circle class="loop-dot" cx="319" cy="319" r="13"/>
+          <circle class="loop-dot" cx="81" cy="319" r="13"/>
+        </svg>
+        <p class="loop-center">また<br>来よう。</p>
+        <div class="loop-node node-1"><i>1</i><b>足あとを残す</b><span>QR で来訪を記録</span></div>
+        <div class="loop-node node-2"><i>2</i><b>約束を残す</b><span>次はこれをしたい</span></div>
+        <div class="loop-node node-3"><i>3</i><b>地域が届ける</b><span>季節のイベントと特典</span></div>
+        <div class="loop-node node-4"><i>4</i><b>再訪で育つ</b><span>スタンプも、装いも</span></div>
+      </div>
+    </div>
+    <ul class="trio">
+      <li><b>利用者</b>訪れるほど、特別な場所に</li>
+      <li><b>地域</b>再訪と回遊が生まれる</li>
+      <li><b>事業者</b>集客と再来店につながる</li>
+    </ul>
+  </section>
+
+  <!-- ===== 場面 3：デモ（2:30） ===== -->
+  <section class="slide slide-demo" data-scene="2">
+    <div class="demo-text">
+      <header class="head"><span class="no">03</span><span class="label">デモ ─ 利用者</span></header>
+      <h2 class="title">「また来た」が、<br>うれしくなる。</h2>
+      <ol class="steps steps-caption">
+        <li class="frag"><i>1 / 4</i><b>ホーム</b><span>今月のひとめぐりまで、あと 1 か所</span></li>
+        <li class="frag"><i>2 / 4</i><b>足あとを残す</b><span>スタンプ・ひとめぐり・装い。3 つが同時に変わる</span></li>
+        <li class="frag"><i>3 / 4</i><b>贈りものとパスポート</b><span>称号と特典が手元に残る</span></li>
+        <li class="frag"><i>4 / 4</i><b>次はこれをしたい</b><span>季節が変わると、また来る理由が届く</span></li>
+      </ol>
+    </div>
+    <div class="phone">
+      <div class="phone-screen">
+        <iframe class="app-frame" src="/" title="またたび（利用者画面）" allow="camera; geolocation"></iframe>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide slide-biz" data-scene="2" data-layout="wide">
+    <div class="biz-top">
+      <header class="head"><span class="no">03</span><span class="label">デモ ─ 事業者</span></header>
+      <ol class="steps steps-row">
+        <li class="frag"><b>発信する</b><span>季節のイベントと特典を登録</span></li>
+        <li class="frag"><b>届ける</b><span>保存した人にお知らせ</span></li>
+        <li class="frag"><b>確かめる</b><span>来訪につながった人数が分かる</span></li>
+      </ol>
+    </div>
+    <div class="tablet">
+      <div class="tablet-screen">
+        <iframe class="app-frame" src="/#/business" title="またたび（事業者画面）"></iframe>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 場面 4：AI の活用方法（1:30） ===== -->
+  <section class="slide slide-split" data-scene="3">
+    <div class="split-main">
+      <header class="head"><span class="no">04</span><span class="label">AI の活用</span></header>
+      <p class="statement statement-md">AI に作らせる前に、<br><em>AI の働き方</em>を決めた。</p>
+      <p class="statement-sub">最初に書いたのは、コードではなく<br>AI への「開発標準」でした。</p>
+    </div>
+    <figure class="doc">
+      <figcaption>CLAUDE.md ─ チーム開発方針より</figcaption>
+      <ul>
+        <li class="frag">動作する MVP を最優先する。</li>
+        <li class="frag">不要なライブラリや依存関係を追加しない。</li>
+        <li class="frag">問題発生時は推測で修正せず、まず原因を調査する。</li>
+        <li class="frag">変更後はビルドおよび関連テストを実施する。</li>
+        <li class="frag doc-strong"><span class="mark">テストしていないものを「動作確認済み」「完成」と報告しない。</span></li>
+      </ul>
+    </figure>
+  </section>
+
+  <section class="slide" data-scene="3">
+    <header class="head"><span class="no">04</span><span class="label">AI の活用 ─ 進め方</span></header>
+    <h2 class="title">いきなり作らせない。<em>工程を分ける。</em></h2>
+    <div class="lanes">
+      <p class="lane-corner"></p>
+      <p class="phase"><b>要件定義</b><span>18 の機能要件</span></p>
+      <p class="phase"><b>設計</b><span>24 章の設計書</span></p>
+      <p class="phase"><b>実装</b><span>マスト要件から</span></p>
+      <p class="phase"><b>テスト</b><span>72 件の自動テスト</span></p>
+      <p class="phase"><b>確認</b><span>デモの通し確認</span></p>
+
+      <p class="lane-name">人間</p>
+      <p class="cell cell-human">要件を決める</p>
+      <p class="cell cell-human">設計を承認する</p>
+      <p class="cell-none"></p>
+      <p class="cell-none"></p>
+      <p class="cell cell-human">動かして確かめる</p>
+
+      <p class="lane-name">Claude Code</p>
+      <p class="cell">技術を検討する</p>
+      <p class="cell">設計を具体化する</p>
+      <p class="cell">実装する</p>
+      <p class="cell">テストし、直す</p>
+      <p class="cell">設計書に反映する</p>
+    </div>
+    <p class="lead-line">迷ったら、AI は止まって人間に聞く。<em>聞く条件を 8 つ</em>、先に決めておきました。</p>
+  </section>
+
+  <!-- ===== 場面 5：工夫・技術的なポイント（1:10） ===== -->
+  <section class="slide" data-scene="4">
+    <header class="head"><span class="no">05</span><span class="label">技術のポイント</span></header>
+    <h2 class="title">「足さない」という技術選定。</h2>
+    <div class="arch">
+      <div class="arch-box">
+        <p class="arch-name">ブラウザ</p>
+        <p class="arch-note">HTML / CSS / JavaScript<br>フレームワークなし</p>
+      </div>
+      <div class="arch-arrow">HTTP<br>127.0.0.1</div>
+      <div class="arch-box arch-core">
+        <p class="arch-name">Node.js</p>
+        <p class="arch-note">標準モジュールだけで<br>配信・API・検証</p>
+      </div>
+      <div class="arch-arrow">SQL</div>
+      <div class="arch-box">
+        <p class="arch-name">SQLite</p>
+        <p class="arch-note">Node.js に内蔵<br>ファイル 1 つ</p>
+      </div>
+    </div>
+    <ul class="figures">
+      <li><b>0</b><span>フレームワーク</span></li>
+      <li><b>0</b><span>ビルドの工程</span></li>
+      <li><b>0</b><span>実行時の外部通信</span></li>
+      <li><b>2</b><span>取り込んだライブラリ<br>（QR の読み取り・生成）</span></li>
+    </ul>
+    <p class="lead-line">AI なら何でも作れる。<em>だからこそ、増やさない。</em></p>
+  </section>
+
+  <section class="slide slide-split" data-scene="4">
+    <div class="split-main">
+      <header class="head"><span class="no">05</span><span class="label">技術のポイント ─ 品質</span></header>
+      <h2 class="title">変えやすく、<br>確かめやすく。</h2>
+      <div class="bignum">
+        <b data-count="72">72</b>
+        <p>件の自動テストが<br>すべて成功<small>約 4 秒（2026-11-20 の実行結果）</small></p>
+      </div>
+      <div class="dots" data-dots="72"></div>
+      <p class="note-line">同じ日の 2 回目・他人のデータ・不正な入力・月またぎ。<br>異常系こそ、テストに書く。</p>
+    </div>
+    <figure class="doc doc-code">
+      <figcaption>config/levels.json ─ 育ち方は、設定の 1 行</figcaption>
+      <pre>"stampStages": [
+  { "visits": 1,  "name": "芽" },
+  { "visits": 2,  "name": "若葉" },
+  { "visits": 3,  "name": "つぼみ" },
+  { "visits": 5,  "name": "花" },
+  { "visits": 10, "name": "実り" }
+]</pre>
+      <p class="doc-foot">回数も名前も、プログラムを直さずに変えられる。<br>判定のロジックは、画面と API から切り離す。</p>
+    </figure>
+  </section>
+
+  <!-- ===== 場面 6：セキュリティ（1:00） ===== -->
+  <section class="slide slide-sec" data-scene="5">
+    <header class="head"><span class="no">06</span><span class="label">セキュリティ</span></header>
+    <h2 class="title">セキュリティを、<em>最後のチェック</em>にしない。</h2>
+    <div class="layers">
+      <ol class="timeline">
+        <li>設計</li>
+        <li>実装</li>
+        <li>点検</li>
+        <li>仕上げ</li>
+      </ol>
+      <div class="layer layer-1 frag">
+        <p class="layer-name"><span>1</span>設計の時点で、組み込む</p>
+        <ul class="chips">
+          <li>入力はサーバーで検証</li>
+          <li>SQL はプレースホルダ</li>
+          <li>innerHTML を使わない</li>
+          <li>CSRF 対策と CSP</li>
+          <li>scrypt でハッシュ化</li>
+        </ul>
+      </div>
+      <div class="layer layer-2 frag">
+        <p class="layer-name"><span>2</span>途中で点検して、強化する</p>
+        <ul class="chips">
+          <li>総当たりを止める</li>
+          <li>事業者コード</li>
+          <li>セッション数の上限</li>
+          <li>秘密をリポジトリに置かない</li>
+        </ul>
+      </div>
+    </div>
+    <div class="sec-foot">
+      <p class="aside frag"><b>余談</b>この資料にアプリを埋め込もうとしたら、<em>自分たちの対策に止められました。</em><small>「同じサーバーからだけ許可」を設定に足し、テストも書きました。</small></p>
+      <p class="score frag"><b><em data-count="92">92</em><i>%</i></b><span>審査での<br>セキュリティ評価</span></p>
+    </div>
+  </section>
+
+  <!-- ===== 場面 7：振り返りと締め（0:50） ===== -->
+  <section class="slide slide-review" data-scene="6">
+    <header class="head"><span class="no">07</span><span class="label">振り返り</span></header>
+    <h2 class="title">できたこと、残したこと。</h2>
+    <div class="review">
+      <div class="review-col">
+        <p class="review-head">審査 6 観点 ─ 平均点との差</p>
+        <ul class="bars">
+          <li><span>コード品質・可読性</span><p class="bar"><i class="d14"></i></p><b>+14</b></li>
+          <li><span>保守性・テスト</span><p class="bar"><i class="d11"></i></p><b>+11</b></li>
+          <li><span>設計原則・構成</span><p class="bar"><i class="d7"></i></p><b>+7</b></li>
+          <li><span>セキュリティ</span><p class="bar"><i class="d5"></i></p><b>+5</b></li>
+          <li><span>信頼性・エラー処理</span><p class="bar"><i class="d4"></i></p><b>+4</b></li>
+          <li><span>設計書の品質</span><p class="bar"><i class="d2"></i></p><b>+2</b></li>
+        </ul>
+        <p class="bars-note">合計 120 / 150 点。技術選定とサーバー側の入力検証は満点。</p>
+      </div>
+      <div class="review-col">
+        <p class="review-head">残した課題</p>
+        <ul class="issues">
+          <li>大きくなったファイルがある（最大 980 行）</li>
+          <li>設計書の前半が、追加した機能に追いついていない</li>
+        </ul>
+        <p class="review-head review-next frag">次は、CLAUDE.md に 2 行足す</p>
+        <ul class="next frag">
+          <li>1 ファイルの大きさの目安を決める。</li>
+          <li>機能を足したら、既存の章も直す。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide slide-title slide-end" data-scene="6" data-layout="finale">
+    <img class="mascot" src="/presentation/tanoraku-ai.png" alt="シンボルキャラクター「たのラク愛」">
+    <div class="title-body">
+      <p class="statement statement-md">AI に作らせる前に、<br><em>AI の働き方</em>を決める。</p>
+      <p class="end-line">「また来よう。」には<ruby>理由<rt>わけ</rt></ruby>がある。</p>
+      <p class="brand brand-sm">またたび</p>
+      <p class="team-name">ご清聴ありがとうございました ─ CS部たのラク親衛隊</p>
+    </div>
+  </section>
+
+  <!-- 育つスタンプ：話が進むほど、芽から実りへ育つ -->
+  <ol class="growth" id="growth" aria-hidden="true">
+    <li>
+      <svg viewBox="0 0 48 48"><path d="M24 42V24M24 30c-7 0-11-4-11-10 7 0 11 4 11 10zM24 26c6 0 9-3 9-8-6 0-9 3-9 8z"/></svg>
+      <span>芽</span>
+    </li>
+    <li>
+      <svg viewBox="0 0 48 48"><path d="M24 43V18M24 30c-9 0-14-5-14-13 9 0 14 5 14 13zM24 24c8 0 13-5 13-12-8 0-13 5-13 12z"/></svg>
+      <span>若葉</span>
+    </li>
+    <li>
+      <svg viewBox="0 0 48 48"><path d="M24 43V26M24 26c-6-4-7-12 0-20 7 8 6 16 0 20zM24 36c-5 0-8-2-9-6M24 34c5 0 8-2 9-6"/></svg>
+      <span>つぼみ</span>
+    </li>
+    <li>
+      <svg viewBox="0 0 48 48"><circle cx="24" cy="20" r="4"/><path d="M24 16c-4-5-2-10 0-11 2 1 4 6 0 11zM28 19c6-2 10 1 11 3-1 2-6 4-11 1zM26 23c4 5 2 10 0 11-2-1-5-6-2-11zM20 21c-6 2-10-1-11-3 1-2 6-4 11-1zM24 34v9"/></svg>
+      <span>花</span>
+    </li>
+    <li>
+      <svg viewBox="0 0 48 48"><circle cx="24" cy="28" r="13"/><path d="M24 15V8M24 12c4-5 9-5 12-3-2 4-7 5-12 3z"/></svg>
+      <span>実り</span>
+    </li>
+  </ol>
+
+</div>
+
+<!-- 発表者用の時計（H で表示を切り替え） -->
+<div class="hud" id="hud" aria-hidden="true">
+  <span class="hud-time" id="hud-time">0:00</span>
+  <span class="hud-scene" id="hud-scene"></span>
+  <span class="hud-target" id="hud-target"></span>
+</div>
+<div class="progress" aria-hidden="true"><div class="progress-bar" id="progress-bar"></div></div>
+<div class="page" id="page" aria-hidden="true"></div>
+</body>
+</html>

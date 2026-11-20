@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMax slice">
+<!-- 発表資料の風景（この資料のために図形だけで作成）。空は透明にして、後ろの空の色が時間とともに変わるのを見せる -->
+<defs>
+<linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#0C4069"/><stop offset="1" stop-color="#051627"/>
+</linearGradient>
+</defs>
+<path d="M0 786 L120 762 L250 776 L380 744 L520 770 L660 752 L800 778 L800 800 L0 800 Z" fill="#0A2E4E" opacity="0.9"/>
+<path d="M1080 778 L1200 748 L1320 764 L1450 722 L1580 752 L1700 716 L1810 742 L1920 728 L1920 800 L1080 800 Z" fill="#0A2E4E"/>
+<path d="M1260 786 L1380 764 L1500 778 L1640 752 L1780 772 L1920 758 L1920 800 L1260 800 Z" fill="#072238"/>
+<path d="M860 800 L900 776 L960 768 L1020 776 L1060 800 Z" fill="#072238"/>
+<rect y="796" width="1920" height="284" fill="url(#sea)"/>
+<g stroke="#FFFFFF" stroke-linecap="round" stroke-width="2" opacity="0.10">
+<path d="M120 838h260M460 874h180M220 914h320M640 950h220M90 992h200M420 1032h280M1380 842h240M1500 884h300M1320 930h200M1600 978h220M1420 1024h260"/>
+</g>
+<g stroke="#FFE9B8" stroke-linecap="round" stroke-width="2" opacity="0.35">
+<path d="M900 826h120M860 856h200M910 890h100M880 928h160M920 968h80"/>
+</g>
+<g>
+<rect x="948" y="664" width="24" height="108" fill="#F2F6FA"/>
+<rect x="948" y="698" width="24" height="16" fill="#C9B27A"/>
+<rect x="942" y="650" width="36" height="16" fill="#F2F6FA"/>
+<path d="M946 650 L960 626 L974 650 Z" fill="#C9B27A"/>
+<circle cx="960" cy="658" r="6" fill="#FFF3C4"/>
+</g>
+</svg>
