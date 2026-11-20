@@ -178,7 +178,7 @@ function renderLogin() {
       h('div', { class: 'login-mark', 'aria-hidden': 'true' }, '✦'),
       h('h1', {}, 'またたび'),
       h('p', { class: 'login-tagline' }, 'N西市の旅の続きパスポート'),
-      h('p', {}, '一度訪れた場所に、また来たい理由を。'),
+      h('p', {}, '「また来よう。」には', h('ruby', {}, '理由', h('rt', {}, 'わけ')), 'がある。'),
       h('p', { class: 'muted' }, 'N西市を訪れるたびに、スタンプとあなたのパスポートが育っていきます。')),
     form,
     h('p', { class: 'muted center small' }, 'デモ版：メールアドレスは架空のものを使ってください。'),
@@ -352,7 +352,7 @@ function heroCarousel(month, eventCount, seasonLabel) {
 function showAbout() {
   openModal(
     h('h2', { id: 'modal-title' }, 'またたびとは'),
-    h('p', { class: 'left' }, 'またたびは、一度訪れた場所に「また来たい理由」をつくる旅のパスポートです。N西市のスポットで QR コードを読み取ると、スタンプが育ち、特典や称号がもらえます。'),
+    h('p', { class: 'left' }, 'またたびは、“また来たい” を約束として残し、地域と一緒に再訪の理由を育てる旅のパスポートです。N西市のスポットで QR コードを読み取ると、スタンプが育ち、特典や称号がもらえます。'),
     h('ul', { class: 'list left' },
       h('li', {}, '🌱 来るたびにスタンプが成長（芽 → 若葉 → つぼみ → 花 → 実り）'),
       h('li', {}, '🧭 同じ月にルートのスポットをすべて回ると「ひとめぐり」'),
