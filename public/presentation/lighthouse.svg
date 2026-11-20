@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMax slice">
+<!-- 灯台と、水面に映る光（この資料のために図形だけで作成）。風景（scenery.svg）の上に重ねる -->
+<g stroke="#FFE9B8" stroke-linecap="round" stroke-width="2" opacity="0.4">
+<path d="M902 826h116M866 856h188M912 890h96M884 928h152M924 968h72"/>
+</g>
+<rect x="948" y="664" width="24" height="108" fill="#F2F6FA"/>
+<rect x="948" y="698" width="24" height="16" fill="#C9B27A"/>
+<rect x="948" y="664" width="7" height="108" fill="#0A2E4E" opacity="0.18"/>
+<rect x="942" y="650" width="36" height="16" fill="#F2F6FA"/>
+<path d="M946 650 L960 626 L974 650 Z" fill="#C9B27A"/>
+<circle cx="960" cy="658" r="6" fill="#FFF3C4"/>
+</svg>

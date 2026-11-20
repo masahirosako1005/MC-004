@@ -11,6 +11,15 @@
 <body>
 <div class="stage" id="stage">
 
+  <svg class="defs" width="0" height="0" aria-hidden="true">
+    <defs>
+      <symbol id="foot" viewBox="0 0 24 40">
+        <path d="M12 1.5c5 0 8.5 5 8.5 11.5 0 5-2.2 8.6-3.2 11.6-.9 2.8-2 4.6-5.300 4.6s-4.400-1.800-5.300-4.600C5.700 21.600 3.500 18 3.500 13 3.500 6.500 7 1.500 12 1.500z"/>
+        <ellipse cx="12" cy="35" rx="4.800" ry="3.800"/>
+      </symbol>
+    </defs>
+  </svg>
+
   <!-- 空と風景。場面が進むと、夜から朝へ変わる -->
   <div class="sky" aria-hidden="true">
     <div class="sky-dawn"></div>
@@ -18,14 +27,16 @@
     <div class="stars"></div>
     <div class="scenery">
       <div class="sun"></div>
+      <img class="land" src="/presentation/scenery.svg" alt="">
+      <div class="town"></div>
       <div class="beam"></div>
-      <img src="/presentation/scenery.svg" alt="">
+      <img class="lighthouse" src="/presentation/lighthouse.svg" alt="">
     </div>
   </div>
 
   <!-- ===== 場面 1：チーム紹介（1:00） ===== -->
   <section class="slide slide-title" data-scene="0" data-layout="hero">
-    <img class="mascot" src="/presentation/tanoraku-ai.png" alt="シンボルキャラクター「たのラク愛」">
+    <div class="mascot"><img src="/presentation/tanoraku-ai.png" alt="シンボルキャラクター「たのラク愛」"></div>
     <div class="title-body">
       <p class="kicker">生成AI駆動開発スプリント</p>
       <h1 class="brand">またたび</h1>
@@ -79,6 +90,17 @@
     <header class="head"><span class="no">02</span><span class="label">課題</span></header>
     <p class="statement">観光は、<br><em>一度で</em>終わってしまう。</p>
     <p class="statement-sub">情報は、調べれば手に入る。<br>足りないのは「もう一度行く理由」。</p>
+    <svg class="trail" viewBox="0 0 1680 150" data-stagger="700,380" aria-hidden="true">
+      <use href="#foot" class="step step-on" x="58" y="15" width="44" height="72" transform="rotate(90 80 51)"/>
+      <use href="#foot" class="step step-on" x="248" y="63" width="44" height="72" transform="rotate(90 270 99)"/>
+      <use href="#foot" class="step step-on" x="438" y="15" width="44" height="72" transform="rotate(90 460 51)"/>
+      <use href="#foot" class="step step-off" x="628" y="63" width="44" height="72" transform="rotate(90 650 99)"/>
+      <use href="#foot" class="step step-off" x="818" y="15" width="44" height="72" transform="rotate(90 840 51)"/>
+      <use href="#foot" class="step step-off" x="1008" y="63" width="44" height="72" transform="rotate(90 1030 99)"/>
+      <use href="#foot" class="step step-off" x="1198" y="15" width="44" height="72" transform="rotate(90 1220 51)"/>
+      <use href="#foot" class="step step-off" x="1388" y="63" width="44" height="72" transform="rotate(90 1410 99)"/>
+      <use href="#foot" class="step step-off" x="1578" y="15" width="44" height="72" transform="rotate(90 1600 51)"/>
+    </svg>
   </section>
 
   <section class="slide slide-concept" data-scene="1">
@@ -91,7 +113,20 @@
       <div class="loop">
         <svg class="loop-ring" viewBox="0 0 400 400" aria-hidden="true">
           <circle class="loop-track" cx="200" cy="200" r="168" fill="none" stroke-width="2"/>
-          <circle class="loop-draw" cx="200" cy="200" r="168" fill="none" stroke-width="5" stroke-linecap="round" pathLength="100"/>
+          <g class="ring-steps" data-stagger="600,190">
+            <use href="#foot" class="step" x="109.5" y="44.0" width="24" height="40" transform="rotate(60 121.5 64.0)"/>
+            <use href="#foot" class="step" x="188.0" y="1.0" width="24" height="40" transform="rotate(90 200.0 21.0)"/>
+            <use href="#foot" class="step" x="266.5" y="44.0" width="24" height="40" transform="rotate(120 278.5 64.0)"/>
+            <use href="#foot" class="step" x="343.0" y="90.5" width="24" height="40" transform="rotate(150 355.0 110.5)"/>
+            <use href="#foot" class="step" x="345.0" y="180.0" width="24" height="40" transform="rotate(180 357.0 200.0)"/>
+            <use href="#foot" class="step" x="343.0" y="269.5" width="24" height="40" transform="rotate(210 355.0 289.5)"/>
+            <use href="#foot" class="step" x="266.5" y="316.0" width="24" height="40" transform="rotate(240 278.5 336.0)"/>
+            <use href="#foot" class="step" x="188.0" y="359.0" width="24" height="40" transform="rotate(270 200.0 379.0)"/>
+            <use href="#foot" class="step" x="109.5" y="316.0" width="24" height="40" transform="rotate(300 121.5 336.0)"/>
+            <use href="#foot" class="step" x="33.0" y="269.5" width="24" height="40" transform="rotate(330 45.0 289.5)"/>
+            <use href="#foot" class="step" x="31.0" y="180.0" width="24" height="40" transform="rotate(360 43.0 200.0)"/>
+            <use href="#foot" class="step" x="33.0" y="90.5" width="24" height="40" transform="rotate(390 45.0 110.5)"/>
+          </g>
           <circle class="loop-dot" cx="81" cy="81" r="13"/>
           <circle class="loop-dot" cx="319" cy="81" r="13"/>
           <circle class="loop-dot" cx="319" cy="319" r="13"/>
@@ -123,6 +158,7 @@
         <li class="frag"><i>4 / 4</i><b>次はこれをしたい</b><span>季節が変わると、また来る理由が届く</span></li>
       </ol>
     </div>
+    <div class="burst" id="burst" aria-hidden="true"></div>
     <div class="phone">
       <div class="phone-screen">
         <iframe class="app-frame" src="/" title="またたび（利用者画面）" allow="camera; geolocation"></iframe>
@@ -230,7 +266,7 @@
         <b data-count="72">72</b>
         <p>件の自動テストが<br>すべて成功<small>約 4 秒（2026-11-20 の実行結果）</small></p>
       </div>
-      <div class="dots" data-dots="72"></div>
+      <div class="dots" data-dots="72" data-stagger="500,48"></div>
       <p class="note-line">同じ日の 2 回目・他人のデータ・不正な入力・月またぎ。<br>異常系こそ、テストに書く。</p>
     </div>
     <figure class="doc doc-code">
@@ -273,7 +309,7 @@
           <li>総当たりを止める</li>
           <li>事業者コード</li>
           <li>セッション数の上限</li>
-          <li>秘密をリポジトリに置かない</li>
+          <li>秘密を置かない</li>
         </ul>
       </div>
     </div>
@@ -290,13 +326,13 @@
     <div class="review">
       <div class="review-col">
         <p class="review-head">審査 6 観点 ─ 平均点との差</p>
-        <ul class="bars">
-          <li><span>コード品質・可読性</span><p class="bar"><i class="d14"></i></p><b>+14</b></li>
-          <li><span>保守性・テスト</span><p class="bar"><i class="d11"></i></p><b>+11</b></li>
-          <li><span>設計原則・構成</span><p class="bar"><i class="d7"></i></p><b>+7</b></li>
-          <li><span>セキュリティ</span><p class="bar"><i class="d5"></i></p><b>+5</b></li>
-          <li><span>信頼性・エラー処理</span><p class="bar"><i class="d4"></i></p><b>+4</b></li>
-          <li><span>設計書の品質</span><p class="bar"><i class="d2"></i></p><b>+2</b></li>
+        <ul class="bars" data-stagger="200,120">
+          <li><span>コード品質・可読性</span><p class="bar"><i class="d14 step"></i></p><b>+14</b></li>
+          <li><span>保守性・テスト</span><p class="bar"><i class="d11 step"></i></p><b>+11</b></li>
+          <li><span>設計原則・構成</span><p class="bar"><i class="d7 step"></i></p><b>+7</b></li>
+          <li><span>セキュリティ</span><p class="bar"><i class="d5 step"></i></p><b>+5</b></li>
+          <li><span>信頼性・エラー処理</span><p class="bar"><i class="d4 step"></i></p><b>+4</b></li>
+          <li><span>設計書の品質</span><p class="bar"><i class="d2 step"></i></p><b>+2</b></li>
         </ul>
         <p class="bars-note">合計 120 / 150 点。技術選定とサーバー側の入力検証は満点。</p>
       </div>
@@ -316,7 +352,7 @@
   </section>
 
   <section class="slide slide-title slide-end" data-scene="6" data-layout="finale">
-    <img class="mascot" src="/presentation/tanoraku-ai.png" alt="シンボルキャラクター「たのラク愛」">
+    <div class="mascot"><img src="/presentation/tanoraku-ai.png" alt="シンボルキャラクター「たのラク愛」"></div>
     <div class="title-body">
       <p class="statement statement-md">AI に作らせる前に、<br><em>AI の働き方</em>を決める。</p>
       <p class="end-line">「また来よう。」には<ruby>理由<rt>わけ</rt></ruby>がある。</p>

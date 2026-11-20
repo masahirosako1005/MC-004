@@ -571,7 +571,12 @@ rewards(                                -- 称号・特典
 - 実装：セキュリティ用のヘッダーは `src/http-util.js` の `securityHeaders()` で作り、`src/router.js` がすべての応答に最初に付ける（付け忘れが起きないよう一か所にまとめた）。
 - 起動時、設定が `true` ならその旨をログに出す。
 - テスト：`tests/hardening.test.js` の「S8」（既定で禁止、設定がオンのときだけ同じサーバーに許可、画面・API・404 のどの応答にも付く）。
-- 発表資料の置き場所：`public/presentation/`（`index.html`・`deck.css`・`deck.js`・`scenery.svg`・`tanoraku-ai.png`）。`http://localhost:3000/presentation/index.html` で開く。台本は [presentation-script.md](presentation-script.md)。
+- 発表資料の置き場所：`public/presentation/`（`index.html`・`deck.css`・`deck.js`・`scenery.svg`・`lighthouse.svg`・`tanoraku-ai.png`）。`http://localhost:3000/presentation/index.html` で開く。台本は [presentation-script.md](presentation-script.md)。
 - 発表資料のテスト：`tests/presentation.test.js`（配信されること、CSP に止められる書き方をしていないこと、スライドと場面の数、埋め込み先が同じサーバーであること）。
 
 - 表紙のイラスト（`tanoraku-ai.png`）は、チームのシンボルキャラクター「たのラク愛」。人間から提供された画像の白い背景を透明にしたもの（人間の指示、2026-11-20）。発表資料に使ってよいことを人間が確認済み（2026-11-20）。**発表資料だけで使い、アプリの画面には取り込まない。**
+- 発表資料の演出（人間の指示、2026-11-20）：
+  - 空と風景：場面（`data-scene`）が進むと夜から朝へ変わる。表紙と締め（`data-layout`）では全景、ほかは灯台の先だけを見せる。
+  - 育つスタンプ：場面が進むほど、芽から実りへ育つ。
+  - デモの山場：資料が、埋め込んだアプリの画面（装いの段階 `data-rank` の上昇、記録結果の「ひとめぐり」「装いが変わった」の表示）を見て、演出を出す。**アプリ側には手を入れていない**（同じサーバーなので、資料の側から中を見られる）。見られないとき・出なかったときは `B` キーで手動で出す。
+  - 切り替え：対応しているブラウザでは View Transitions を使い、同じ役目の部品をつなげて動かす。対応していなければフェードにする。

@@ -16,7 +16,7 @@ test.before(async () => {
 test.after(async () => { await app.close(); });
 
 test('発表資料：本体と、読み込むファイルがすべて配信される', async () => {
-  const files = ['/presentation/index.html', '/presentation/deck.css', '/presentation/deck.js', '/presentation/scenery.svg', '/presentation/tanoraku-ai.png'];
+  const files = ['/presentation/index.html', '/presentation/deck.css', '/presentation/deck.js', '/presentation/scenery.svg', '/presentation/lighthouse.svg', '/presentation/tanoraku-ai.png'];
   for (const f of files) {
     const r = await fetch(app.base + f);
     assert.equal(r.status, 200, f);
