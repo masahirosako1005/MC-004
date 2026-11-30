@@ -282,17 +282,17 @@ rt { color: var(--gold); font-family: var(--gothic); font-size: .3em; font-weigh
 /* ---------- 01 チーム紹介 ---------- */
 .team-lead { margin-top: 30px; color: var(--muted); font-size: 36px; line-height: 1.75; }
 .team-lead b { color: var(--ink); font-weight: 700; }
-.e2e { display: flex; align-items: center; margin-top: 40px; color: var(--muted); font-size: 28px; }
-.e2e li { position: relative; margin-right: 64px; }
+.e2e { display: flex; align-items: center; margin-top: 40px; color: var(--muted); font-size: 23px; }
+.e2e li { position: relative; margin-right: 52px; }
 .e2e li i { margin-right: 10px; color: var(--gold-deep); font-family: var(--latin); font-style: normal; font-weight: 700; }
 .e2e li:not(:last-child)::after {
   content: "";
   position: absolute;
   top: 50%;
-  right: -38px;
-  width: 11px;
-  height: 11px;
-  margin-top: -5px;
+  right: -31px;
+  width: 9px;
+  height: 9px;
+  margin-top: -4px;
   border-top: 2px solid var(--gold-deep);
   border-right: 2px solid var(--gold-deep);
   transform: rotate(45deg);
@@ -303,7 +303,7 @@ rt { color: var(--gold); font-family: var(--gothic); font-size: .3em; font-weigh
   margin-right: 0;
   color: var(--gold);
   font-family: var(--latin);
-  font-size: 26px;
+  font-size: 21px;
   font-weight: 700;
   letter-spacing: .24em;
 }
