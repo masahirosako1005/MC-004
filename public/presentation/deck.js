@@ -255,6 +255,7 @@
     Home: () => goTo(0), End: () => goTo(slides.length - 1),
     f: toggleFullscreen, s: toggleTimer, r: resetTimer, b: celebrate,
     h: () => document.body.classList.toggle('hud-off'),
+    k: () => document.body.classList.toggle('hint-on'),
   };
   /** 埋め込んだアプリを操作している間も効くキー（アプリの入力を邪魔しないものだけ） */
   const FRAME_KEYS = { PageDown: next, PageUp: previous, ArrowRight: next, ArrowLeft: previous };

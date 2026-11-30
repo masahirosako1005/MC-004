@@ -242,7 +242,9 @@ rt { color: var(--gold); font-family: var(--gothic); font-size: .3em; font-weigh
 .slide-title:not(.slide-end) .team-name { color: var(--gold); font-size: 40px; }
 .slide-title:not(.slide-end) .team-name span { color: var(--muted); vertical-align: middle; }
 .key-hint { position: absolute; left: 140px; bottom: 62px; color: rgba(242, 246, 250, .4); font-size: 21px; letter-spacing: .06em; }
-.timer-on .key-hint { display: none; }
+/* 操作の案内は、聞き手に見せないよう最初は隠す。K で出し入れする */
+.key-hint { display: none; }
+.hint-on:not(.timer-on) .key-hint { display: block; }
 
 /* キャラクター：夜は灯台と反対の側を紺で沈め、灯台の側にだけ光を当てる。朝は影を消して、朝日の色を当てる */
 .mascot {
@@ -275,6 +277,8 @@ rt { color: var(--gold); font-family: var(--gothic); font-size: .3em; font-weigh
 .slide-end { color: #0a2847; }
 .slide-end em, .slide-end rt { color: #c2541e; }
 .slide-end .title-body { padding-top: 190px; }
+/* 締めの挨拶は海の上に載るので、白く大きくして、うしろに影を敷く */
+.slide-end .team-name { color: #fff; font-size: 38px; font-weight: 700; text-shadow: 0 2px 16px rgba(4, 30, 60, .75), 0 0 2px rgba(4, 30, 60, .6); }
 .end-line { margin-top: 84px; color: rgba(10, 40, 71, .8); font-size: 42px; letter-spacing: .08em; }
 .end-line rt { font-size: .42em; }
 .brand-sm { margin-top: 14px; font-size: 96px; }
@@ -600,16 +604,14 @@ rt { color: var(--gold); font-family: var(--gothic); font-size: .3em; font-weigh
   border-radius: 50%;
   background: var(--gold);
 }
-.timeline li:nth-child(1), .timeline li:nth-child(2) { width: 15%; }
-.timeline li:nth-child(3) { width: 50%; }
-.timeline li:nth-child(4) { width: 20%; }
+.timeline li { width: 25%; }
 .layer {
   margin-top: 24px;
   padding: 20px 0 22px 34px;
   border-left: 4px solid var(--faint);
   background: linear-gradient(90deg, var(--shade), rgba(7, 29, 51, 0) 94%);
 }
-.layer-2 { margin-left: 30%; border-left-color: var(--gold); background: linear-gradient(90deg, rgba(74, 58, 28, .72), rgba(74, 58, 28, 0) 94%); }
+.layer-2 { margin-left: 50%; border-left-color: var(--gold); background: linear-gradient(90deg, rgba(74, 58, 28, .72), rgba(74, 58, 28, 0) 94%); }
 .layer-name { display: flex; align-items: center; gap: 18px; font-size: 38px; }
 .layer-name span {
   display: inline-flex;
@@ -627,6 +629,9 @@ rt { color: var(--gold); font-family: var(--gothic); font-size: .3em; font-weigh
 .chips { display: flex; flex-wrap: wrap; margin-top: 14px; font-size: 30px; }
 .chips li { white-space: nowrap; }
 .chips li + li::before { content: "・"; margin: 0 10px; color: var(--gold-deep); }
+/* 2 つ目の帯は幅が半分なので、項目を 2 列にそろえる */
+.layer-2 .chips { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 6px 56px; }
+.layer-2 .chips li + li::before { content: none; }
 .sec-foot { display: grid; grid-template-columns: 1fr auto; gap: 30px; align-items: stretch; margin-top: auto; }
 .aside { padding: 22px 36px 24px; border-left: 4px solid var(--gold); background: var(--shade); font-size: 33px; line-height: 1.5; }
 .aside b { margin-right: 26px; color: var(--gold); font-size: 26px; letter-spacing: .3em; }
