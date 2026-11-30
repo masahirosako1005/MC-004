@@ -50,7 +50,7 @@
   <section class="slide" data-scene="0">
     <header class="head"><span class="no">01</span><span class="label">チーム紹介 ─ CS部たのラク親衛隊</span></header>
     <h2 class="title">AI を、<em>使う側</em>から、<em>つくる側</em>へ。</h2>
-    <p class="team-lead">カスタマーサクセス部で AI・DX 戦略を担う <b>FDE チーム</b>です。<br>「AI ファーストコンタクトセンタ」の実現へ、自ら AI 基盤を使い倒して実装を加速させています。</p>
+    <p class="team-lead">カスタマーサクセス部で AI・DX 戦略を担う <b>FDE チーム</b>です。<br>「AI ファーストコンタクトセンタ」の実現に向け、自ら AI 基盤を使い倒して END TO END で実装を加速させています。</p>
     <ol class="e2e">
       <li class="e2e-label">END TO END</li>
       <li>業務課題の棚卸し</li>
@@ -78,9 +78,13 @@
         </div>
       </div>
       <div class="community">
+        <div class="community-text">
+        <p class="community-since">since 2025.01</p>
         <p class="community-num"><b data-count="1600">1,600</b>人が参加する</p>
         <p class="community-name">「たのラクコミュニティ」を運営</p>
         <p class="community-motto">「楽しみながら、楽を見つけよう」</p>
+        </div>
+        <div class="community-mascot"><img src="/presentation/tanoraku-ai.png" alt="コミュニティのシンボルキャラクター「たのラク愛」"></div>
       </div>
     </div>
   </section>
@@ -136,7 +140,7 @@
         <div class="loop-node node-1"><i>1</i><b>足あとを残す</b><span>QR で来訪を記録</span></div>
         <div class="loop-node node-2"><i>2</i><b>約束を残す</b><span>次はこれをしたい</span></div>
         <div class="loop-node node-3"><i>3</i><b>地域が届ける</b><span>季節のイベントと特典</span></div>
-        <div class="loop-node node-4"><i>4</i><b>再訪で育つ</b><span>スタンプも、装いも</span></div>
+        <div class="loop-node node-4"><i>4</i><b>再訪で育つ</b><span>スタンプ、装い</span></div>
       </div>
     </div>
     <ul class="trio">
@@ -187,7 +191,7 @@
     <div class="split-main">
       <header class="head"><span class="no">04</span><span class="label">AI の活用</span></header>
       <p class="statement statement-md">AI に作らせる前に、<br><em>AI の働き方</em>を決めた。</p>
-      <p class="statement-sub">最初に書いたのは、コードではなく<br>AI への「開発標準」でした。</p>
+      <p class="statement-sub">最初に書いたのは、コードではなく<br>「開発方針」でした。</p>
     </div>
     <figure class="doc">
       <figcaption>CLAUDE.md ─ チーム開発方針より</figcaption>
@@ -198,6 +202,7 @@
         <li class="frag">変更後はビルドおよび関連テストを実施する。</li>
         <li class="frag doc-strong"><span class="mark">テストしていないものを「動作確認済み」「完成」と報告しない。</span></li>
       </ul>
+      <p class="doc-gloss">MVP（Minimum Viable Product）</p>
     </figure>
   </section>
 
@@ -227,6 +232,16 @@
       <p class="cell">設計書に反映する</p>
     </div>
     <p class="lead-line">迷ったら、AI は止まって人間に聞く。<em>聞く条件を 8 つ</em>、先に決めておきました。</p>
+    <ol class="ask-list" aria-label="人間に聞く 8 つの条件（CLAUDE.md 3.3 より）">
+      <li>競技ルールに触れそう</li>
+      <li>要件の解釈が要る</li>
+      <li>大きな設計変更</li>
+      <li>主要な依存の追加</li>
+      <li>外部サービスへの依存</li>
+      <li>重要なデータの削除・変更</li>
+      <li>重大なトレードオフ</li>
+      <li>同じ修正に繰り返し失敗</li>
+    </ol>
   </section>
 
   <!-- ===== 場面 5：工夫・技術的なポイント（1:10） ===== -->

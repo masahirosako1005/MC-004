@@ -119,6 +119,10 @@ rt { color: var(--gold); font-family: var(--gothic); font-size: .3em; font-weigh
 .statement-md { font-size: 92px; }
 .statement-sub { margin-top: 52px; color: var(--muted); font-size: 40px; line-height: 1.7; }
 .lead-line { margin-top: auto; font-size: 40px; line-height: 1.6; }
+/* 04 進め方：人間に聞く 8 つの条件（参考として小さく） */
+.ask-list { display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 8px 44px; margin-top: 22px; color: var(--muted); font-size: 26px; counter-reset: ask; }
+.ask-list li { counter-increment: ask; white-space: nowrap; }
+.ask-list li::before { content: counter(ask); margin-right: 10px; color: var(--gold); font-family: var(--latin); font-weight: 700; }
 .note-line { margin-top: 30px; color: var(--muted); font-size: 28px; line-height: 1.7; }
 
 /* ---------- 空と風景：場面が進むと、夜から朝へ（data-scene・data-layout は deck.js が付ける） ---------- */
@@ -234,6 +238,9 @@ rt { color: var(--gold); font-family: var(--gothic); font-size: .3em; font-weigh
 .tagline { margin-top: 74px; font-size: 62px; line-height: 1.5; letter-spacing: .04em; }
 .team-name { position: absolute; left: 140px; bottom: 112px; color: var(--muted); font-size: 30px; letter-spacing: .16em; }
 .team-name span { margin-left: 40px; padding-left: 40px; border-left: 1px solid var(--faint); color: var(--gold); font-size: 28px; }
+/* 表紙だけ：チーム名を主役にして大きく金色で、キャラクターの名前は控えめにする */
+.slide-title:not(.slide-end) .team-name { color: var(--gold); font-size: 40px; }
+.slide-title:not(.slide-end) .team-name span { color: var(--muted); vertical-align: middle; }
 .key-hint { position: absolute; left: 140px; bottom: 62px; color: rgba(242, 246, 250, .4); font-size: 21px; letter-spacing: .06em; }
 .timer-on .key-hint { display: none; }
 
@@ -301,7 +308,7 @@ rt { color: var(--gold); font-family: var(--gothic); font-size: .3em; font-weigh
 
 .team-grid {
   display: grid;
-  grid-template-columns: 1.15fr 1fr;
+  grid-template-columns: 1fr 1.4fr;
   margin-top: auto;
   padding-top: 44px;
   border-top: 1px solid var(--faint);
@@ -311,7 +318,22 @@ rt { color: var(--gold); font-family: var(--gothic); font-size: .3em; font-weigh
 .member-role { color: var(--gold); font-size: 26px; letter-spacing: .12em; }
 .member-name { margin-top: 6px; font-size: 52px; line-height: 1.3; }
 .member-ai { border-left-color: var(--gold); }
-.community { padding-left: 70px; border-left: 1px solid var(--faint); }
+.community { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding-left: 70px; border-left: 1px solid var(--faint); }
+.community-text { white-space: nowrap; }
+.community-since { color: var(--gold-deep); font-family: var(--latin); font-size: 26px; letter-spacing: .2em; }
+/* コミュニティのシンボルキャラクター。表紙と同じ絵を、夜の陰影だけそろえて小さく置く */
+.community-mascot { position: relative; flex: none; height: 330px; margin: -60px 0 10px; filter: brightness(.94) saturate(.94) drop-shadow(0 16px 30px rgba(0, 0, 0, .45)); }
+.community-mascot img { display: block; height: 100%; }
+.community-mascot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, rgba(10, 30, 76, .04) 30%, rgba(10, 30, 76, .45) 95%);
+  -webkit-mask: url("/presentation/tanoraku-ai.png") center / 100% 100% no-repeat;
+  mask: url("/presentation/tanoraku-ai.png") center / 100% 100% no-repeat;
+  mix-blend-mode: multiply;
+}
+.slide.active .community-mascot { animation: rise .8s .6s both; }
 .community-num { font-size: 36px; }
 .community-num b {
   margin-right: 14px;
@@ -480,6 +502,7 @@ rt { color: var(--gold); font-family: var(--gothic); font-size: .3em; font-weigh
 .doc-strong { font-weight: 700; }
 .doc-strong.shown .mark { background: linear-gradient(transparent 62%, rgba(201, 178, 122, .55) 62%); }
 .doc-code pre { margin-top: 26px; font-family: var(--mono); font-size: 33px; line-height: 1.62; }
+.doc-gloss { margin-top: 22px; color: #4c5d6d; font-family: var(--latin), var(--gothic); font-size: 28px; text-align: right; }
 .doc-foot { margin-top: 28px; color: #4c5d6d; font-size: 28px; line-height: 1.7; }
 
 /* ---------- 04 進め方：人間と AI の役割を、工程の上に並べる ---------- */
